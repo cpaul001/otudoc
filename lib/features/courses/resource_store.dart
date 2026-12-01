@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -40,34 +39,21 @@ typedef PdfPicker = Future<PickedPdf?> Function();
 /// The real picker: opens Android's file chooser filtered to PDF files.
 /// Returns null if the user backs out without choosing anything.
 Future<PickedPdf?> pickPdfFromDevice() async {
-  final result = await FilePicker.platform.pickFiles(
+  final file = await FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: const ['pdf'],
   );
-  // User cancelled the picker.
-  if (result == null || result.files.isEmpty) return null;
+  final path = file?.path;
+  if (file == null || path == null) return null;
 
-  final file = result.files.single;
-  // path can be null on web; this app only targets Android, so treat it as a cancel.
-  if (file.path == null) return null;
-
-  return PickedPdf(path: file.path!, name: file.name, sizeBytes: file.size);
+  return PickedPdf(
+    path: path,
+    name: file.name,
+    sizeBytes: await File(path).length(),
+  );
 }
 
-/// Opens a saved resource's PDF in whatever PDF viewer the phone has.
-/// Returns an error message to show the user, or null on success.
-Future<String?> openResourceFile(Resource resource) async {
-  final path = resource.filePath;
-  // Sample resources were seeded without a real file.
-  if (path == null) return 'This sample resource has no file attached.';
-  if (!await File(path).exists()) return 'The file could not be found.';
-
-  final result = await OpenFilex.open(path);
-  // ResultType.done means a viewer opened; anything else is a problem.
-  return result.type == ResultType.done
-      ? null
-      : 'No app found to open PDF files.';
-}
+Future<bool> resourceFileExists(String path) => File(path).exists();
 
 /// Turns a byte count into something readable, e.g. 1536000 -> "1.5 MB".
 String formatFileSize(int bytes) {

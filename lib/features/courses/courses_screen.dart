@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_service.dart';
 import '../discussion/discussion_view.dart';
-<<<<<<< HEAD
-import 'resource_store.dart';
-=======
 import '../settings/settings_screen.dart';
->>>>>>> 7d53bbc92f292531b9fe4c962e81bc33590be185
+import 'resource_pdf_preview.dart';
+import 'resource_store.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
@@ -423,8 +421,24 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
 
   /// Opens the resource's PDF, or explains why it can't be opened.
   Future<void> _openFile(Resource resource) async {
-    final error = await openResourceFile(resource);
-    if (error != null && mounted) _showSnackBar(error);
+    final filePath = resource.filePath;
+    if (filePath == null) {
+      _showSnackBar('This sample resource has no file attached.');
+      return;
+    }
+    if (!await resourceFileExists(filePath)) {
+      if (mounted) _showSnackBar('The file could not be found.');
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ResourcePdfPreview(
+          title: resource.title,
+          filePath: filePath,
+        ),
+      ),
+    );
   }
 
   List<Resource> get _visibleResources {
