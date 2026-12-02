@@ -19,13 +19,20 @@ class Course {
 }
 
 enum ResourceType {
-  notes('Notes', Icons.description_outlined),
-  practice('Practice', Icons.quiz_outlined),
+  notes('Study notes', Icons.description_outlined),
+  practice('Practice questions', Icons.quiz_outlined),
+  flashcards('Flashcards', Icons.style_outlined),
+  conceptMaps('Concept maps', Icons.account_tree_outlined),
+  studyPlanners('Study planners', Icons.calendar_month_outlined),
+  other('Other', Icons.category_outlined),
+  // Retain stored category names for PDFs saved by earlier versions.
   syllabus('Syllabus', Icons.menu_book_outlined),
   assignment('Assignment', Icons.assignment_outlined),
   exam('Past exam', Icons.fact_check_outlined);
 
   const ResourceType(this.label, this.icon);
+
+  static const uploadChoices = [notes, practice, flashcards, conceptMaps, studyPlanners, other];
 
   final String label;
   final IconData icon;
@@ -692,7 +699,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     value: null,
                     child: Text('All resources'),
                   ),
-                  for (final type in ResourceType.values)
+                  for (final type in ResourceType.uploadChoices)
                     DropdownMenuItem(value: type, child: Text(type.label)),
                 ],
                 onChanged: (value) => setState(() => _typeFilter = value),
@@ -1056,6 +1063,11 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Choose a PDF you created or have permission to share. Follow your course’s sharing rules.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _titleController,
@@ -1074,10 +1086,11 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<ResourceType>(
+                isExpanded: true,
                 initialValue: _type,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: [
-                  for (final type in ResourceType.values)
+                  for (final type in ResourceType.uploadChoices)
                     DropdownMenuItem(value: type, child: Text(type.label)),
                 ],
                 onChanged: _saving ? null : (v) => setState(() => _type = v!),

@@ -71,9 +71,9 @@ void main() {
   ) async {
     await openHub(tester);
     await openUpload(tester);
-    await tester.tap(find.text('Notes'));
+    await tester.tap(find.text('Study notes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Practice').last);
+    await tester.tap(find.text('Practice questions').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
