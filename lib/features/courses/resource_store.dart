@@ -53,8 +53,6 @@ Future<PickedPdf?> pickPdfFromDevice() async {
   );
 }
 
-Future<bool> resourceFileExists(String path) => File(path).exists();
-
 /// Turns a byte count into something readable, e.g. 1536000 -> "1.5 MB".
 String formatFileSize(int bytes) {
   if (bytes < 1024) return '$bytes B';
@@ -66,13 +64,23 @@ String formatFileSize(int bytes) {
 // Store interface
 // ─────────────────────────────────────────────────────────────────────────────
 
+class ResourceUploadException implements Exception {
+  const ResourceUploadException(this.message);
+
+  final String message;
+}
+
 /// Everything the screens need to read and change a course's resources.
 /// Screens only talk to this class, so swapping SQLite for Firebase later
 /// only means writing another implementation.
 abstract class ResourceStore {
   /// The store the app uses by default: SQLite on a real Android device,
   /// an in-memory list everywhere else (widget tests, desktop, web).
-  static final ResourceStore instance = Platform.isAndroid
+  static ResourceStore? cloud;
+
+  int get maxUploadBytes => kMaxUploadBytes;
+  static ResourceStore get instance => cloud ?? _local;
+  static final ResourceStore _local = Platform.isAndroid
       ? SqliteResourceStore()
       : MemoryResourceStore();
 
@@ -82,6 +90,15 @@ abstract class ResourceStore {
   /// Saves the PDF into app storage and records the resource.
   /// [draft] holds the form fields; the returned copy has its id and file path.
   Future<Resource> add(Resource draft, PickedPdf file);
+
+  /// Resolves an attached PDF to a local file or an authorized remote URL.
+  Future<Uri> previewUri(Resource resource) async {
+    final path = resource.filePath!;
+    if (!await File(path).exists()) {
+      throw const FileSystemException('The file could not be found.');
+    }
+    return Uri.file(path);
+  }
 
   /// Removes the record only. The file is kept so "Undo" can bring it back.
   Future<void> remove(Resource resource);
