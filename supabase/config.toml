@@ -1,0 +1,3 @@
+[functions.course-pdf]
+# The function forwards the Firebase JWT to PostgREST for validation and row-level security.
+verify_jwt = false

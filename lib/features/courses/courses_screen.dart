@@ -1,3 +1,8 @@
+import '../../app/supabase_setup.dart';
+import 'shared_resource_store.dart';
+import 'shared_pdf_screen.dart';
+import 'cloud_pdfs.dart' show CloudPdfsScreen;
+
 import 'package:flutter/material.dart';
 
 import '../auth/auth_service.dart';
@@ -32,7 +37,14 @@ enum ResourceType {
 
   const ResourceType(this.label, this.icon);
 
-  static const uploadChoices = [notes, practice, flashcards, conceptMaps, studyPlanners, other];
+  static const uploadChoices = [
+    notes,
+    practice,
+    flashcards,
+    conceptMaps,
+    studyPlanners,
+    other,
+  ];
 
   final String label;
   final IconData icon;
@@ -52,9 +64,12 @@ class Resource {
     this.description = '',
     DateTime? uploadedAt,
     this.filePath,
+    this.cloudKey,
+    this.ownedByViewer,
     this.fileName,
     this.fileSizeBytes,
-  }) : uploadedAt = uploadedAt ?? DateTime.now(); // new uploads default to "now"
+  }) : uploadedAt =
+           uploadedAt ?? DateTime.now(); // new uploads default to "now"
 
   /// Set by the store once the resource is saved (null on a fresh draft).
   final int? id;
@@ -80,10 +95,14 @@ class Resource {
   /// Size of the uploaded file in bytes.
   final int? fileSizeBytes;
 
-  bool get isMine => uploaderEmail.toLowerCase() == currentUserId.toLowerCase();
+  final String? cloudKey;
+  final bool? ownedByViewer;
+  bool get isMine =>
+      ownedByViewer ??
+      (uploaderEmail.toLowerCase() == currentUserId.toLowerCase());
 
   /// True when a real PDF is attached (false for sample data).
-  bool get hasFile => filePath != null;
+  bool get hasFile => cloudKey != null || filePath != null;
 
   String get summary {
     final parts = [type.label, 'PDF'];
@@ -115,6 +134,8 @@ class Resource {
       pageCount: pageCount,
       description: description,
       uploadedAt: uploadedAt,
+      cloudKey: cloudKey,
+      ownedByViewer: ownedByViewer,
       filePath: filePath ?? this.filePath,
       fileName: fileName ?? this.fileName,
       fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
@@ -189,9 +210,64 @@ class _CoursesScreenState extends State<CoursesScreen> {
     }).toList();
   }
 
-  void _changeMembership(Course course, bool join) {
+  bool _membershipBusy = false;
+  bool _membershipError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (cloudStorageEnabled) _loadMembership();
+  }
+
+  Future<void> _loadMembership() async {
+    setState(() {
+      _membershipBusy = true;
+      _membershipError = false;
+    });
+    try {
+      final joined = await SharedResourceStore.instance.joined();
+      if (mounted) {
+        setState(() {
+          for (final course in _courses) {
+            course.isJoined = joined.contains(course.code);
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _membershipError = true);
+    } finally {
+      if (mounted) setState(() => _membershipBusy = false);
+    }
+  }
+
+  Future<void> _changeMembership(
+    Course course,
+    bool join, {
+    bool undo = false,
+  }) async {
+    if (_membershipBusy) return;
     final previousValue = course.isJoined;
+    if (cloudStorageEnabled) {
+      setState(() => _membershipBusy = true);
+      try {
+        await SharedResourceStore.instance.setJoined(course.code, join);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not update course membership. Try again.'),
+            ),
+          );
+          await _loadMembership();
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _membershipBusy = false);
+      }
+    }
+    if (!mounted) return;
     setState(() => course.isJoined = join);
+    if (undo) return;
 
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
@@ -203,7 +279,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
             label: 'Undo',
             onPressed: () {
               if (!mounted) return;
-              setState(() => course.isJoined = previousValue);
+              _changeMembership(course, previousValue, undo: true);
             },
           ),
         ),
@@ -219,6 +295,17 @@ class _CoursesScreenState extends State<CoursesScreen> {
       appBar: AppBar(
         title: const Text('Courses'),
         actions: [
+          if (cloudStorageEnabled)
+            IconButton(
+              tooltip: 'Saved resources',
+              icon: const Icon(Icons.bookmark_outline),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const SavedResourcesScreen(),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout_rounded),
@@ -265,7 +352,16 @@ class _CoursesScreenState extends State<CoursesScreen> {
             ),
           ),
           Expanded(
-            child: _filteredCourses.isEmpty
+            child: _membershipBusy
+                ? const Center(child: CircularProgressIndicator())
+                : _membershipError
+                ? Center(
+                    child: TextButton(
+                      onPressed: _loadMembership,
+                      child: const Text('Could not load your courses. Retry'),
+                    ),
+                  )
+                : _filteredCourses.isEmpty
                 ? const Center(child: Text('No courses found.'))
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
@@ -388,7 +484,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
   bool _showDiscussion = false;
 
   // The store to use: the one passed in, or the app-wide default.
-  ResourceStore get _store => widget.store ?? ResourceStore.instance;
+  ResourceStore get _store =>
+      widget.store ??
+      (cloudStorageEnabled
+          ? SharedResourceStore.instance
+          : ResourceStore.instance);
 
   @override
   void dispose() {
@@ -428,6 +528,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
 
   /// Opens the resource's PDF, or explains why it can't be opened.
   Future<void> _openFile(Resource resource) async {
+    if (resource.cloudKey != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SharedPdfScreen(resource: resource),
+        ),
+      );
+      return;
+    }
     final filePath = resource.filePath;
     if (filePath == null) {
       _showSnackBar('This sample resource has no file attached.');
@@ -440,10 +548,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ResourcePdfPreview(
-          title: resource.title,
-          filePath: filePath,
-        ),
+        builder: (_) =>
+            ResourcePdfPreview(title: resource.title, filePath: filePath),
       ),
     );
   }
@@ -484,6 +590,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     if (newResource == null || !mounted) return;
 
     setState(() {
+      _resources.removeWhere(
+        (r) => r.id == newResource.id && r.cloudKey == newResource.cloudKey,
+      );
       _resources.add(newResource);
       _searchController.clear();
       _query = '';
@@ -498,7 +607,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete resource?'),
         content: Text(
-          '"${resource.title}" will be removed from ${widget.courseCode}.',
+          resource.cloudKey == null
+              ? '"${resource.title}" will be removed from this device.'
+              : '"${resource.title}" will be removed from the course and everyone’s Saved list. Downloaded copies stay on their devices.',
         ),
         actions: [
           TextButton(
@@ -536,8 +647,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           label: 'UNDO',
           onPressed: () async {
             // Undo: put the record back in the store and on screen.
-            await _store.restore(resource);
-            if (mounted) setState(() => _resources.add(resource));
+            try {
+              await _store.restore(resource);
+              if (mounted) setState(() => _resources.add(resource));
+            } catch (_) {
+              if (mounted) {
+                _showSnackBar(
+                  'Could not undo deletion. Refresh the course to check.',
+                );
+              }
+            }
           },
         ),
       ),
@@ -578,7 +697,10 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               value: formatDate(resource.materialDate),
             ),
             _DetailRow(label: 'Uploaded by', value: resource.uploaderEmail),
-            _DetailRow(label: 'Uploaded on', value: formatDate(resource.uploadedAt)),
+            _DetailRow(
+              label: 'Uploaded on',
+              value: formatDate(resource.uploadedAt),
+            ),
             // File info only exists for real uploads, not sample data.
             if (resource.fileName != null)
               _DetailRow(label: 'File', value: resource.fileName!),
@@ -618,7 +740,28 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     final resources = _visibleResources;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Course hub')),
+      appBar: AppBar(
+        title: const Text('Course hub'),
+        actions: [
+          if (cloudStorageEnabled)
+            IconButton(
+              tooltip: 'Refresh resources',
+              icon: const Icon(Icons.refresh),
+              onPressed: _loading ? null : _loadResources,
+            ),
+          if (cloudStorageEnabled)
+            IconButton(
+              tooltip: 'Earlier private PDFs',
+              icon: const Icon(Icons.cloud_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => CloudPdfsScreen(course: widget.courseCode),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -949,7 +1092,6 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     );
 
     try {
-      // Copies the PDF into app storage and saves the record.
       final saved = await widget.store.add(draft, _file!);
       if (!mounted) return;
       // Hand the saved resource back to the hub so it appears in the list.
@@ -959,7 +1101,15 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Upload failed. Please try again.')),
+        SnackBar(
+          content: Text(
+            e is FormatException
+                ? e.message
+                : cloudStorageEnabled
+                ? 'Could not finish saving. Check your connection and try again.'
+                : 'Upload failed. Please try again.',
+          ),
+        ),
       );
     }
   }
@@ -988,12 +1138,13 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       );
       return;
     }
-    if (picked.sizeBytes > kMaxUploadBytes) {
+    if (picked.sizeBytes >
+        (cloudStorageEnabled ? cloudPdfLimit : kMaxUploadBytes)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'That file is too big. The limit is '
-            '${formatFileSize(kMaxUploadBytes)}.',
+            '${formatFileSize(cloudStorageEnabled ? cloudPdfLimit : kMaxUploadBytes)}.',
           ),
         ),
       );
@@ -1034,7 +1185,8 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
               // PDF picker. Wrapped in a FormField so "Upload" shows an error
               // under it when no file was chosen, like the other fields.
               FormField<PickedPdf>(
-                validator: (_) => _file == null ? 'Choose a PDF to upload' : null,
+                validator: (_) =>
+                    _file == null ? 'Choose a PDF to upload' : null,
                 builder: (field) => InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: _saving
@@ -1051,7 +1203,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                       prefixIcon: const Icon(Icons.picture_as_pdf_outlined),
                       suffixIcon: _file == null
                           ? const Icon(Icons.attach_file)
-                          : const Icon(Icons.swap_horiz), // tap again to replace
+                          : const Icon(
+                              Icons.swap_horiz,
+                            ), // tap again to replace
                       errorText: field.errorText,
                     ),
                     child: Text(

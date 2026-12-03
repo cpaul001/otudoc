@@ -64,7 +64,10 @@ class _AuthGate extends StatelessWidget {
         }
         // route signed-in users straight to the Courses Hub & Resources
         return snapshot.hasData
-            ? CoursesScreen(userEmail: snapshot.data?.email ?? '')
+            ? CoursesScreen(
+                key: ValueKey(snapshot.data!.uid),
+                userEmail: snapshot.data?.email ?? '',
+              )
             : const SignupScreen();
       },
     );

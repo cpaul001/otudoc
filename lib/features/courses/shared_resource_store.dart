@@ -1,0 +1,210 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+
+import 'courses_screen.dart';
+import 'resource_store.dart';
+
+const cloudPdfLimit = 10 * 1024 * 1024;
+
+class SharedResourceStore extends ResourceStore {
+  static final instance = SharedResourceStore();
+  SupabaseClient get _db => Supabase.instance.client;
+  StorageFileApi get _files => _db.storage.from('course-pdfs');
+  User get _user => FirebaseAuth.instance.currentUser!;
+
+  Future<Set<String>> joined() async {
+    final rows = await _db.from('otu_members').select('course');
+    return rows.map((row) => row['course'] as String).toSet();
+  }
+
+  Future<void> setJoined(String course, bool joined) async {
+    if (joined) {
+      try {
+        await _db.from('otu_members').insert({'course': course});
+      } on PostgrestException catch (e) {
+        if (e.code != '23505') rethrow;
+      }
+    } else {
+      await _db
+          .from('otu_members')
+          .delete()
+          .eq('course', course)
+          .eq('student', _user.uid);
+    }
+  }
+
+  Resource _resource(Map<String, dynamic> row) {
+    final d = row['details'] as Map<String, dynamic>;
+    return Resource(
+      id: row['id'],
+      courseCode: row['course'],
+      title: d['title'],
+      type:
+          ResourceType.values.where((v) => v.name == d['type']).firstOrNull ??
+          ResourceType.other,
+      semester: d['semester'],
+      materialDate:
+          DateTime.tryParse(d['date']) ?? DateTime.parse(row['created_at']),
+      pageCount: d['pages'],
+      description: d['description'] ?? '',
+      uploaderEmail: row['email'],
+      currentUserId: _user.email ?? '',
+      ownedByViewer: row['author'] == _user.uid,
+      uploadedAt: DateTime.parse(row['created_at']).toLocal(),
+      cloudKey: row['object_key'],
+      fileName: d['name'],
+      fileSizeBytes: d['size'],
+    );
+  }
+
+  @override
+  Future<List<Resource>> loadFor(
+    String courseCode,
+    String currentUserEmail,
+  ) async {
+    final rows = await _db
+        .from('otu_resources')
+        .select()
+        .eq('course', courseCode)
+        .eq('ready', true)
+        .order('created_at');
+    final local = await ResourceStore.instance.loadFor(
+      courseCode,
+      currentUserEmail,
+    );
+    return [
+      ...rows.map(_resource),
+      ...local.where((r) => r.hasFile && r.isMine),
+    ];
+  }
+
+  @override
+  Future<Resource> add(Resource draft, PickedPdf file) async {
+    final pdf = File(file.path);
+    if (await pdf.length() > cloudPdfLimit) {
+      throw const FormatException('PDF exceeds 10 MiB.');
+    }
+    final bytes = await pdf.readAsBytes();
+    if (bytes.length < 5 ||
+        ascii.decode(bytes.take(5).toList(), allowInvalid: true) != '%PDF-') {
+      throw const FormatException('Choose a valid PDF file.');
+    }
+    final details = {
+      'title': draft.title,
+      'type': draft.type.name,
+      'semester': draft.semester,
+      'date': draft.materialDate.toIso8601String(),
+      'pages': draft.pageCount,
+      'description': draft.description,
+      'name': file.name,
+      'size': bytes.length,
+    };
+    // Retrying the same form and file resumes the same upload after a lost response.
+    final signature = jsonEncode([
+      _user.uid,
+      draft.courseCode,
+      details,
+      sha256.convert(bytes).toString(),
+    ]);
+    final key =
+        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.pdf';
+    final table = _db.from('otu_resources');
+    Map<String, dynamic> row;
+    try {
+      row = await table
+          .insert({
+            'course': draft.courseCode,
+            'details': details,
+            'object_key': key,
+          })
+          .select()
+          .single();
+    } on PostgrestException catch (e) {
+      if (e.code != '23505') rethrow;
+      row = await table.select().eq('object_key', key).single();
+    }
+    if (row['ready'] != true) {
+      try {
+        await _files.uploadBinary(
+          key,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'application/pdf',
+            cacheControl: '0',
+          ),
+        );
+      } on StorageException catch (e) {
+        if (e.statusCode != '409' &&
+            e.error != 'Duplicate' &&
+            e.error != 'ResourceAlreadyExists') {
+          rethrow;
+        }
+      }
+      await _action(row['id'], 'publish');
+    }
+    return _resource(row);
+  }
+
+  Future<void> _action(int id, String action) async {
+    await _db.rpc('otu_action', params: {'resource_id': id, 'action': action});
+  }
+
+  @override
+  Future<void> remove(Resource r) => r.cloudKey == null
+      ? ResourceStore.instance.remove(r)
+      : _action(r.id!, 'delete');
+  @override
+  Future<void> restore(Resource r) => r.cloudKey == null
+      ? ResourceStore.instance.restore(r)
+      : _action(r.id!, 'undo');
+  @override
+  Future<void> deleteFile(Resource resource) async {
+    if (resource.cloudKey == null) {
+      await ResourceStore.instance.deleteFile(resource);
+    }
+  }
+
+  Future<Uint8List> download(Resource r) async {
+    final response = await _db.functions.invoke(
+      'course-pdf',
+      body: {'id': r.id},
+    );
+    return response.data as Uint8List;
+  }
+
+  Future<List<Resource>> saved() async {
+    final rows = await _db
+        .from('otu_saved')
+        .select('otu_resources!inner(*)')
+        .order('resource', ascending: false);
+    return rows.map((r) => _resource(r['otu_resources'])).toList();
+  }
+
+  Future<bool> isSaved(Resource r) async =>
+      await _db
+          .from('otu_saved')
+          .select('resource')
+          .eq('resource', r.id!)
+          .maybeSingle() !=
+      null;
+  Future<void> setSaved(Resource r, bool save) async {
+    if (save) {
+      try {
+        await _db.from('otu_saved').insert({'resource': r.id});
+      } on PostgrestException catch (e) {
+        if (e.code != '23505') rethrow;
+      }
+    } else {
+      await _db
+          .from('otu_saved')
+          .delete()
+          .eq('resource', r.id!)
+          .eq('student', _user.uid);
+    }
+  }
+}
