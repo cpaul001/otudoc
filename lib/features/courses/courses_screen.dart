@@ -1,7 +1,6 @@
 import '../../app/supabase_setup.dart';
 import 'shared_resource_store.dart';
 import 'shared_pdf_screen.dart';
-import 'cloud_pdfs.dart' show CloudPdfsScreen;
 
 import 'package:flutter/material.dart';
 
@@ -748,17 +747,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               tooltip: 'Refresh resources',
               icon: const Icon(Icons.refresh),
               onPressed: _loading ? null : _loadResources,
-            ),
-          if (cloudStorageEnabled)
-            IconButton(
-              tooltip: 'Earlier private PDFs',
-              icon: const Icon(Icons.cloud_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => CloudPdfsScreen(course: widget.courseCode),
-                ),
-              ),
             ),
         ],
       ),
