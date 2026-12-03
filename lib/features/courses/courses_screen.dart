@@ -54,7 +54,8 @@ class Resource {
     this.filePath,
     this.fileName,
     this.fileSizeBytes,
-  }) : uploadedAt = uploadedAt ?? DateTime.now(); // new uploads default to "now"
+  }) : uploadedAt =
+           uploadedAt ?? DateTime.now(); // new uploads default to "now"
 
   /// Set by the store once the resource is saved (null on a fresh draft).
   final int? id;
@@ -71,7 +72,7 @@ class Resource {
   final String currentUserId;
   final DateTime uploadedAt;
 
-  /// Where the PDF is saved on the phone (null for seeded sample resources).
+  /// Local file path or private storage object key.
   final String? filePath;
 
   /// Original name of the uploaded file, e.g. "week3_notes.pdf".
@@ -152,8 +153,14 @@ const List<String> kSemesters = [
 // Courses Screen
 // ─────────────────────────────────────────────────────────────────────────────
 class CoursesScreen extends StatefulWidget {
-  const CoursesScreen({super.key, required this.userEmail});
+  const CoursesScreen({
+    super.key,
+    required this.userEmail,
+    this.userDisplayName,
+  });
+
   final String userEmail;
+  final String? userDisplayName;
 
   @override
   State<CoursesScreen> createState() => _CoursesScreenState();
@@ -304,6 +311,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
                                               courseCode: course.code,
                                               courseName: course.name,
                                               userEmail: widget.userEmail,
+                                              userDisplayName:
+                                                  widget.userDisplayName,
                                             ),
                                           ),
                                         );
@@ -356,6 +365,7 @@ class ResourcesScreen extends StatefulWidget {
     required this.courseCode,
     required this.courseName,
     required this.userEmail,
+    this.userDisplayName,
     this.store,
     this.pickPdf,
   });
@@ -363,6 +373,7 @@ class ResourcesScreen extends StatefulWidget {
   final String courseCode;
   final String courseName;
   final String userEmail;
+  final String? userDisplayName;
 
   /// Where resources are saved. Defaults to SQLite on Android; tests pass a
   /// MemoryResourceStore.
@@ -426,6 +437,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
   }
 
+  String _uploaderLabel(Resource resource) {
+    final displayName = widget.userDisplayName?.trim();
+    if (resource.isMine && displayName != null && displayName.isNotEmpty) {
+      return displayName;
+    }
+    return resource.uploaderEmail.split('@').first;
+  }
+
   /// Opens the resource's PDF, or explains why it can't be opened.
   Future<void> _openFile(Resource resource) async {
     final filePath = resource.filePath;
@@ -433,8 +452,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       _showSnackBar('This sample resource has no file attached.');
       return;
     }
-    if (!await resourceFileExists(filePath)) {
-      if (mounted) _showSnackBar('The file could not be found.');
+    Uri uri;
+    try {
+      uri = await _store.previewUri(resource);
+    } catch (_) {
+      if (mounted) _showSnackBar('Could not open this PDF. Try again.');
       return;
     }
     if (!mounted) return;
@@ -442,7 +464,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       MaterialPageRoute(
         builder: (_) => ResourcePdfPreview(
           title: resource.title,
-          filePath: filePath,
+          uri: uri,
+          courseCode: resource.courseCode,
+          resourceType: resource.type.label,
+          uploader: _uploaderLabel(resource),
+          fileSize: resource.fileSizeBytes == null
+              ? null
+              : formatFileSize(resource.fileSizeBytes!),
         ),
       ),
     );
@@ -536,16 +564,25 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           label: 'UNDO',
           onPressed: () async {
             // Undo: put the record back in the store and on screen.
-            await _store.restore(resource);
-            if (mounted) setState(() => _resources.add(resource));
+            try {
+              await _store.restore(resource);
+              if (mounted) setState(() => _resources.add(resource));
+            } catch (_) {
+              if (mounted) _showSnackBar('Could not restore this resource.');
+            }
           },
         ),
       ),
     );
     // The PDF is only deleted once the snackbar closes without "Undo",
     // otherwise Undo would bring back a record with no file.
-    snackBar.closed.then((reason) {
-      if (reason != SnackBarClosedReason.action) _store.deleteFile(resource);
+    snackBar.closed.then((reason) async {
+      if (reason == SnackBarClosedReason.action) return;
+      try {
+        await _store.deleteFile(resource);
+      } catch (_) {
+        if (mounted) _showSnackBar('Resource hidden. File cleanup failed.');
+      }
     });
   }
 
@@ -577,8 +614,14 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               label: 'Material date',
               value: formatDate(resource.materialDate),
             ),
-            _DetailRow(label: 'Uploaded by', value: resource.uploaderEmail),
-            _DetailRow(label: 'Uploaded on', value: formatDate(resource.uploadedAt)),
+            if (resource.hasFile)
+              _DetailRow(label: 'Uploaded by', value: _uploaderLabel(resource))
+            else
+              const Text('Sample resource. No PDF attached.'),
+            _DetailRow(
+              label: 'Uploaded on',
+              value: formatDate(resource.uploadedAt),
+            ),
             // File info only exists for real uploads, not sample data.
             if (resource.fileName != null)
               _DetailRow(label: 'File', value: resource.fileName!),
@@ -595,15 +638,15 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     label: const Text('Delete'),
                   ),
                 const Spacer(),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    // Opens the PDF in the phone's PDF viewer.
-                    _openFile(resource);
-                  },
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('Open'),
-                ),
+                if (resource.hasFile)
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      _openFile(resource);
+                    },
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Open'),
+                  ),
               ],
             ),
           ],
@@ -746,12 +789,20 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            subtitle: Text(resource.summary),
+                            subtitle: Text(
+                              resource.hasFile
+                                  ? resource.summary
+                                  : '${resource.type.label} | Sample · No PDF',
+                            ),
                             trailing: resource.isMine
                                 ? const Chip(label: Text('Yours'))
                                 : const Icon(Icons.chevron_right),
-                            onTap: () => _showDetails(resource),
-                            onLongPress: resource.isMine
+                            onTap: resource.hasFile
+                                ? () => _openFile(resource)
+                                : () => _showDetails(resource),
+                            onLongPress: resource.hasFile
+                                ? () => _showDetails(resource)
+                                : resource.isMine
                                 ? () => _confirmDelete(resource)
                                 : null,
                           ),
@@ -959,7 +1010,13 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Upload failed. Please try again.')),
+        SnackBar(
+          content: Text(
+            e is ResourceUploadException
+                ? e.message
+                : 'Upload failed. Please try again.',
+          ),
+        ),
       );
     }
   }
@@ -988,12 +1045,12 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       );
       return;
     }
-    if (picked.sizeBytes > kMaxUploadBytes) {
+    if (picked.sizeBytes > widget.store.maxUploadBytes) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'That file is too big. The limit is '
-            '${formatFileSize(kMaxUploadBytes)}.',
+            '${formatFileSize(widget.store.maxUploadBytes)}.',
           ),
         ),
       );
@@ -1034,7 +1091,8 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
               // PDF picker. Wrapped in a FormField so "Upload" shows an error
               // under it when no file was chosen, like the other fields.
               FormField<PickedPdf>(
-                validator: (_) => _file == null ? 'Choose a PDF to upload' : null,
+                validator: (_) =>
+                    _file == null ? 'Choose a PDF to upload' : null,
                 builder: (field) => InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: _saving
@@ -1051,7 +1109,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                       prefixIcon: const Icon(Icons.picture_as_pdf_outlined),
                       suffixIcon: _file == null
                           ? const Icon(Icons.attach_file)
-                          : const Icon(Icons.swap_horiz), // tap again to replace
+                          : const Icon(
+                              Icons.swap_horiz,
+                            ), // tap again to replace
                       errorText: field.errorText,
                     ),
                     child: Text(

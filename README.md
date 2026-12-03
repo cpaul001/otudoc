@@ -63,6 +63,34 @@ flutter build apk --debug
 
 The APK is generated at build/app/outputs/flutter-apk/app-debug.apk.
 
+## Shared PDF uploads with Supabase
+
+1. In the team's Supabase project, add Firebase as a third-party auth provider
+   and register Firebase project `otudocs-f6b57`.
+   See the [Supabase Firebase Auth guide](https://supabase.com/docs/guides/auth/third-party/firebase-auth).
+2. Apply the SQL files in `supabase/migrations/` in filename order through the
+   team's migration workflow or in the Supabase SQL Editor. The first migration
+   creates the resource table and private bucket if needed. The second migration
+   allows signed-in OTUDoc Firebase users to access cloud resources immediately,
+   including accounts without manually assigned role claims.
+3. Use the Supabase project URL and publishable key when launching Android.
+
+   ```sh
+   flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+     --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+   ```
+
+   In Android Studio, the same two flags go in the Flutter run configuration's
+   Additional run args field. Use the publishable key for the app.
+
+With both settings configured, upload a PDF under Resources and reopen the same
+course on another device signed in with a second authorized Firebase account.
+The second account should see and preview the shared PDF. PDFs are limited to
+10 MB in cloud mode. Currently, signed-in OTUDoc users can see resources for any
+listed course because Join and Leave are local. With both settings omitted,
+the app uses local storage. Existing local PDFs stay on the device and can be
+uploaded again when cloud mode is configured.
+
 ## Test account
 
 Use the dedicated evaluation account:
