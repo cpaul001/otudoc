@@ -8,6 +8,14 @@ class Message {
     DateTime? sentAt,
   }) : sentAt = sentAt ?? DateTime.now();
 
+  /// Builds a message from an `otu_messages` row returned by Supabase.
+  factory Message.fromRow(Map<String, dynamic> row) => Message(
+    id: row['id'].toString(),
+    text: row['body'] as String,
+    senderEmail: row['email'] as String,
+    sentAt: DateTime.parse(row['created_at'] as String).toLocal(),
+  );
+
   final String id;
   final String text;
   final String senderEmail;
