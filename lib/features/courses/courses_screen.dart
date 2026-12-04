@@ -175,14 +175,10 @@ class CoursesScreen extends StatefulWidget {
     super.key,
     required this.userEmail,
     this.userDisplayName,
-    this.bottomBar,
-    this.courseBottomBar,
   });
 
   final String userEmail;
   final String? userDisplayName;
-  final Widget? bottomBar;
-  final Widget? courseBottomBar;
 
   @override
   State<CoursesScreen> createState() => _CoursesScreenState();
@@ -300,7 +296,6 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
     return Scaffold(
       drawer: const CourseDrawer(),
-      bottomNavigationBar: widget.bottomBar,
       appBar: AppBar(title: const Text('Courses')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -385,8 +380,10 @@ class _CoursesScreenState extends State<CoursesScreen> {
                                       onPressed: () {
                                         Navigator.of(context).push(
                                           MaterialPageRoute(
+                                            settings: const RouteSettings(
+                                              name: ResourcesScreen.routeName,
+                                            ),
                                             builder: (_) => ResourcesScreen(
-                                              bottomBar: widget.courseBottomBar,
                                               courseCode: course.code,
                                               courseName: course.name,
                                               userEmail: widget.userEmail,
@@ -439,13 +436,13 @@ class _CoursesScreenState extends State<CoursesScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class ResourcesScreen extends StatefulWidget {
+  static const routeName = '/course';
   const ResourcesScreen({
     super.key,
     required this.courseCode,
     required this.courseName,
     required this.userEmail,
     this.userDisplayName,
-    this.bottomBar,
     this.store,
     this.pickPdf,
   });
@@ -454,7 +451,6 @@ class ResourcesScreen extends StatefulWidget {
   final String courseName;
   final String userEmail;
   final String? userDisplayName;
-  final Widget? bottomBar;
 
   /// Where resources are saved. Defaults to SQLite on Android; tests pass a
   /// MemoryResourceStore.
@@ -763,7 +759,6 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     final resources = _visibleResources;
 
     return Scaffold(
-      bottomNavigationBar: widget.bottomBar,
       appBar: AppBar(
         title: const Text('Course hub'),
         actions: [

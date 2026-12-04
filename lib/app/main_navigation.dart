@@ -43,76 +43,21 @@ class _MainNavigationState extends State<MainNavigation> {
     ),
   ];
 
-  Widget bar(int index) => NavigationBar(
-    selectedIndex: index,
-    onDestinationSelected: select,
-    destinations: destinations,
-  );
+  String? courseRoute = Navigator.defaultRouteName;
+  late final observer = _CourseRouteObserver((name) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && courseRoute != name) setState(() => courseRoute = name);
+    });
+  });
 
-  Widget courseBar(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            for (var i = 0; i < destinations.length; i++)
-              Expanded(
-                child: Semantics(
-                  selected: i == 0,
-                  button: true,
-                  child: InkWell(
-                    onTap: () {
-                      if (i == 0) {
-                        courses.currentState!.popUntil(
-                          (route) => route.isFirst,
-                        );
-                      } else {
-                        select(i);
-                      }
-                    },
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: kMinInteractiveDimension,
-                      ),
-                      child: Center(
-                        heightFactor: 1,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                destinations[i].label,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: i == 0
-                                          ? colors.primary
-                                          : colors.onSurfaceVariant,
-                                    ),
-                              ),
-                              const SizedBox(height: 3),
-                              Container(
-                                width: 28,
-                                height: 2,
-                                color: i == 0
-                                    ? colors.primary
-                                    : Colors.transparent,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+  bool get compact => selected == 0 && courseRoute == ResourcesScreen.routeName;
+
+  void selectDestination(int index) {
+    if (compact && index == 0) {
+      courses.currentState!.popUntil((route) => route.isFirst);
+    } else {
+      select(index);
+    }
   }
 
   @override
@@ -121,42 +66,177 @@ class _MainNavigationState extends State<MainNavigation> {
     onPopInvokedWithResult: (popped, _) {
       if (!popped && selected != 0) select(0);
     },
-    child: IndexedStack(
-      index: selected,
+    child: Column(
       children: [
-        NavigatorPopHandler<Object?>(
-          enabled: selected == 0,
-          onPopWithResult: (_) {
-            if (selected == 0 && courses.currentState!.canPop()) {
-              courses.currentState!.maybePop();
-            }
-          },
-          child: Navigator(
-            key: courses,
-            onGenerateRoute: (_) => MaterialPageRoute<void>(
-              builder: (context) => CoursesScreen(
-                userEmail: widget.userEmail,
-                userDisplayName: widget.userDisplayName,
-                bottomBar: bar(0),
-                courseBottomBar: courseBar(context),
+        Expanded(
+          child: IndexedStack(
+            index: selected,
+            children: [
+              NavigatorPopHandler<Object?>(
+                enabled: selected == 0,
+                onPopWithResult: (_) {
+                  if (selected == 0 && courses.currentState!.canPop()) {
+                    courses.currentState!.maybePop();
+                  }
+                },
+                child: Navigator(
+                  key: courses,
+                  observers: [observer],
+                  onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (context) => CoursesScreen(
+                      userEmail: widget.userEmail,
+                      userDisplayName: widget.userDisplayName,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              // Read bookmarks again after returning from another tab.
+              if (selected == 1)
+                const SavedResourcesScreen()
+              else
+                const SizedBox.shrink(),
+              if (selected == 2)
+                AccountScreen(
+                  userEmail: widget.userEmail,
+                  userDisplayName: widget.userDisplayName,
+                )
+              else
+                const SizedBox.shrink(),
+            ],
           ),
         ),
-        // Read bookmarks again after returning from another tab.
-        if (selected == 1)
-          SavedResourcesScreen(bottomBar: bar(1))
-        else
-          const SizedBox.shrink(),
-        if (selected == 2)
-          AccountScreen(
-            userEmail: widget.userEmail,
-            userDisplayName: widget.userDisplayName,
-            bottomBar: bar(2),
-          )
-        else
-          const SizedBox.shrink(),
+        if (selected != 0 ||
+            compact ||
+            courseRoute == Navigator.defaultRouteName)
+          _SectionBar(
+            key: const ValueKey('section-navigation'),
+            selected: selected,
+            compact: compact,
+            onSelected: selectDestination,
+            destinations: destinations,
+          ),
       ],
     ),
   );
+}
+
+class _CourseRouteObserver extends NavigatorObserver {
+  _CourseRouteObserver(this.onChange);
+  final ValueChanged<String?> onChange;
+  @override
+  void didChangeTop(
+    Route<dynamic> topRoute,
+    Route<dynamic>? previousTopRoute,
+  ) => onChange(topRoute.settings.name);
+}
+
+// Keep one bar mounted so an interrupted transition reverses from its current height.
+class _SectionBar extends StatelessWidget {
+  const _SectionBar({
+    super.key,
+    required this.selected,
+    required this.compact,
+    required this.onSelected,
+    required this.destinations,
+  });
+  final int selected;
+  final bool compact;
+  final ValueChanged<int> onSelected;
+  final List<NavigationDestination> destinations;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: compact ? 0 : 1),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          curve: Curves.easeInOutCubic,
+          builder: (context, expanded, _) => Row(
+            children: [
+              for (var i = 0; i < destinations.length; i++)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: selected == i,
+                    child: InkWell(
+                      onTap: () => onSelected(i),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: kMinInteractiveDimension + 32 * expanded,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipRect(
+                              child: Align(
+                                heightFactor: expanded,
+                                child: Opacity(
+                                  opacity: expanded,
+                                  child: Container(
+                                    width: 64,
+                                    height: 32,
+                                    alignment: Alignment.center,
+                                    decoration: selected == i
+                                        ? ShapeDecoration(
+                                            color: colors.secondaryContainer,
+                                            shape: const StadiumBorder(),
+                                          )
+                                        : null,
+                                    child: IconTheme(
+                                      data: IconThemeData(
+                                        color: selected == i
+                                            ? colors.onSecondaryContainer
+                                            : colors.onSurfaceVariant,
+                                      ),
+                                      child: selected == i
+                                          ? destinations[i].selectedIcon ??
+                                                destinations[i].icon
+                                          : destinations[i].icon,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 3 * expanded),
+                            Text(
+                              destinations[i].label,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color: selected == i
+                                        ? Color.lerp(
+                                            colors.primary,
+                                            colors.onSurface,
+                                            expanded,
+                                          )
+                                        : colors.onSurfaceVariant,
+                                  ),
+                            ),
+                            SizedBox(height: 3 * (1 - expanded)),
+                            Container(
+                              width: 28 * (1 - expanded),
+                              height: 2 * (1 - expanded),
+                              color: selected == i
+                                  ? colors.primary
+                                  : Colors.transparent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

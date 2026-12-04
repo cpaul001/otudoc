@@ -8,18 +8,15 @@ class AccountScreen extends StatelessWidget {
     super.key,
     required this.userEmail,
     this.userDisplayName,
-    required this.bottomBar,
   });
   final String userEmail;
   final String? userDisplayName;
-  final Widget bottomBar;
 
   @override
   Widget build(BuildContext context) {
     final name = userDisplayName?.trim() ?? '';
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
-      bottomNavigationBar: bottomBar,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

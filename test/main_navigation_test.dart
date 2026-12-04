@@ -29,12 +29,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      Finder tab(String name) => find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text(name),
-      );
-      await tap(find.text('Open course').first);
-      expect(find.byType(NavigationBar), findsNothing);
+      final bar = find.byKey(const ValueKey('section-navigation'));
+      Finder tab(String name) =>
+          find.descendant(of: bar, matching: find.text(name));
+      final fullHeight = tester.getSize(bar).height;
+      final open = find.text('Open course').first;
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final midHeight = tester.getSize(bar).height;
+      await tester.pumpAndSettle();
+      expect(midHeight, lessThan(fullHeight));
+      expect(midHeight, greaterThan(tester.getSize(bar).height));
       expect(find.text('Saved'), findsOneWidget);
       await tap(find.text('Discussion'));
       await tap(find.text('Saved'));
@@ -42,14 +50,14 @@ void main() {
       await tap(tab('Account'));
       expect(find.text('Test Student'), findsOneWidget);
       await tap(find.text('Settings'));
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(bar, findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap(tab('Courses'));
       expect(find.text('Shared course chat'), findsOneWidget);
       await tap(find.text('Resources'));
       await tap(find.text('Upload resource'));
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(bar, findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Course hub'), findsOneWidget);
