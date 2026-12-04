@@ -166,6 +166,9 @@ class _SectionBar extends StatelessWidget {
                     button: true,
                     selected: selected == i,
                     child: InkWell(
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
                       onTap: () => onSelected(i),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
@@ -183,16 +186,10 @@ class _SectionBar extends StatelessWidget {
                                     width: 64,
                                     height: 32,
                                     alignment: Alignment.center,
-                                    decoration: selected == i
-                                        ? ShapeDecoration(
-                                            color: colors.secondaryContainer,
-                                            shape: const StadiumBorder(),
-                                          )
-                                        : null,
                                     child: IconTheme(
                                       data: IconThemeData(
                                         color: selected == i
-                                            ? colors.onSecondaryContainer
+                                            ? colors.primary
                                             : colors.onSurfaceVariant,
                                       ),
                                       child: selected == i
@@ -211,11 +208,7 @@ class _SectionBar extends StatelessWidget {
                               style: Theme.of(context).textTheme.labelLarge
                                   ?.copyWith(
                                     color: selected == i
-                                        ? Color.lerp(
-                                            colors.primary,
-                                            colors.onSurface,
-                                            expanded,
-                                          )
+                                        ? colors.primary
                                         : colors.onSurfaceVariant,
                                   ),
                             ),
