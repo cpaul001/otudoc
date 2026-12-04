@@ -8,15 +8,17 @@ import 'message.dart';
 /// Course chat storage. Screens only talk to this class.
 ///
 /// With cloud services enabled, messages live in the Supabase `otu_messages`
-/// table and every course member sees them live. Without cloud services
-/// (for example in widget tests) it falls back to an in-memory list.
+/// table and every course member sees them, refreshed every few seconds.
+/// Without cloud services (for example in widget tests) it falls back to an
+/// in-memory list.
 class MessageRepository {
   MessageRepository._();
   static final MessageRepository instance = MessageRepository._();
 
-  /// Set to true to refresh every few seconds instead of using Supabase
-  /// Realtime. Use this if live updates do not arrive.
-  static const bool _usePolling = false;
+  /// Supabase Realtime did not accept the Firebase login token, so the chat
+  /// refreshes on a timer instead. Set to false to try live updates.
+  static const bool _usePolling = true;
+  static const Duration _pollInterval = Duration(seconds: 3);
 
   SupabaseClient get _db => Supabase.instance.client;
 
@@ -40,7 +42,7 @@ class MessageRepository {
       .from('otu_messages')
       .stream(primaryKey: ['id'])
       .eq('course', courseCode)
-      .order('created_at')
+      .order('created_at', ascending: true)
       .map((rows) => rows.map(Message.fromRow).toList());
 
   Stream<List<Message>> _poll(String courseCode) async* {
@@ -51,13 +53,15 @@ class MessageRepository {
             .from('otu_messages')
             .select()
             .eq('course', courseCode)
-            .order('created_at');
+            .order('created_at', ascending: true);
         yield rows.map(Message.fromRow).toList();
         first = false;
       } catch (_) {
-        if (first) rethrow; // Later failures keep showing the last messages.
+        // Only the first load reports an error. Later failures keep showing
+        // the last messages and try again on the next tick.
+        if (first) rethrow;
       }
-      await Future<void>.delayed(const Duration(seconds: 3));
+      await Future<void>.delayed(_pollInterval);
     }
   }
 
