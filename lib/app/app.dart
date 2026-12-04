@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../features/auth/auth_service.dart';
 import '../features/auth/signup_screen.dart';
-import '../features/courses/courses_screen.dart';
+import 'main_navigation.dart';
 import 'theme.dart';
 import '../features/settings/settings_screen.dart';
 
@@ -64,7 +64,7 @@ class _AuthGate extends StatelessWidget {
         }
         // route signed-in users straight to the Courses Hub & Resources
         return snapshot.hasData
-            ? CoursesScreen(
+            ? MainNavigation(
                 userEmail: snapshot.data?.email ?? '',
                 key: ValueKey(snapshot.data!.uid),
                 userDisplayName: snapshot.data?.displayName,

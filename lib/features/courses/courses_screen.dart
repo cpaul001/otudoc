@@ -4,7 +4,6 @@ import 'shared_pdf_screen.dart';
 
 import 'package:flutter/material.dart';
 
-import '../auth/auth_service.dart';
 import '../discussion/discussion_view.dart';
 import '../settings/settings_screen.dart';
 import 'resource_pdf_preview.dart';
@@ -297,27 +296,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
     return Scaffold(
       drawer: const CourseDrawer(),
-      appBar: AppBar(
-        title: const Text('Courses'),
-        actions: [
-          if (cloudStorageEnabled)
-            IconButton(
-              tooltip: 'Saved resources',
-              icon: const Icon(Icons.bookmark_outline),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const SavedResourcesScreen(),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => AuthService().signOut(),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Courses')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -401,6 +380,9 @@ class _CoursesScreenState extends State<CoursesScreen> {
                                       onPressed: () {
                                         Navigator.of(context).push(
                                           MaterialPageRoute(
+                                            settings: const RouteSettings(
+                                              name: ResourcesScreen.routeName,
+                                            ),
                                             builder: (_) => ResourcesScreen(
                                               courseCode: course.code,
                                               courseName: course.name,
@@ -454,6 +436,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class ResourcesScreen extends StatefulWidget {
+  static const routeName = '/course';
   const ResourcesScreen({
     super.key,
     required this.courseCode,
