@@ -66,6 +66,7 @@ class _AuthGate extends StatelessWidget {
         return snapshot.hasData
             ? CoursesScreen(
                 userEmail: snapshot.data?.email ?? '',
+                key: ValueKey(snapshot.data!.uid),
                 userDisplayName: snapshot.data?.displayName,
               )
             : const SignupScreen();

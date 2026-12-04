@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -10,10 +12,14 @@ class ResourcePdfPreview extends StatefulWidget {
     required this.resourceType,
     required this.uploader,
     this.fileSize,
+    this.bytes,
+    this.actions,
   });
 
   final String title;
   final Uri uri;
+  final Uint8List? bytes;
+  final Widget? actions;
   final String courseCode;
   final String resourceType;
   final String uploader;
@@ -77,6 +83,7 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                 backgroundColor: headerColor,
                 foregroundColor: Colors.white,
               ),
+        bottomNavigationBar: _expanded ? null : widget.actions,
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) => Padding(
@@ -127,7 +134,14 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                         child: Column(
                           children: [
                             Expanded(
-                              child: widget.uri.scheme == 'file'
+                              child: widget.bytes != null
+                                  ? PdfViewer.data(
+                                      widget.bytes!,
+                                      sourceName: widget.uri.toString(),
+                                      controller: _controller,
+                                      params: _params,
+                                    )
+                                  : widget.uri.scheme == 'file'
                                   ? PdfViewer.file(
                                       widget.uri.toFilePath(),
                                       controller: _controller,

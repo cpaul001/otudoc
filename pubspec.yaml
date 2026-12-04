@@ -42,6 +42,7 @@ dependencies:
   sqflite: ^2.4.6
   path: ^1.9.1
   pdfrx: ^2.12.0
+  crypto: ^3.0.0
   supabase_flutter: ^2.18.3
 
 dev_dependencies:

@@ -13,14 +13,13 @@ class MessageRepository extends ChangeNotifier {
   int _nextId = 0;
 
   List<Message> messagesFor(String courseCode) {
-    final list = _byCourse.putIfAbsent(courseCode, () => _seed(courseCode));
-    return List.unmodifiable(list);
+    return List.unmodifiable(_byCourse[courseCode] ?? const <Message>[]);
   }
 
   bool isReported(String messageId) => _reportedIds.contains(messageId);
 
   void send(String courseCode, String text, String senderEmail) {
-    final list = _byCourse.putIfAbsent(courseCode, () => _seed(courseCode));
+    final list = _byCourse.putIfAbsent(courseCode, () => <Message>[]);
     list.add(Message(
       id: 'm${_nextId++}',
       text: text,
@@ -37,25 +36,5 @@ class MessageRepository extends ChangeNotifier {
   void report(String messageId) {
     _reportedIds.add(messageId);
     notifyListeners();
-  }
-
-  // Sample conversation so the screen is not empty in the demo.
-  List<Message> _seed(String courseCode) {
-    if (courseCode != 'CSCI 3101U') return [];
-    final now = DateTime.now();
-    return [
-      Message(
-        id: 'm${_nextId++}',
-        text: 'Can someone explain nullable variables?',
-        senderEmail: 'student1@ontariotechu.net',
-        sentAt: now.subtract(const Duration(minutes: 40)),
-      ),
-      Message(
-        id: 'm${_nextId++}',
-        text: 'The study notes have an example on page 2.',
-        senderEmail: 'sample.student@ontariotechu.net',
-        sentAt: now.subtract(const Duration(minutes: 35)),
-      ),
-    ];
   }
 }
