@@ -27,8 +27,8 @@ begin
  order by id limit 25 for update skip locked loop
    if exists(select 1 from storage.objects where bucket_id='course-pdfs' and name=r.object_key) then
      select * into response from extensions.http((
-       'DELETE','https://dkqmwrdsanqnkbmkomhf.supabase.co/storage/v1/object/course-pdfs',
-       array[extensions.http_header('apikey','sb_publishable_ozMAZG7HjGU1vOVrHl_JzA_wv-8PcGo')],
+       'DELETE','https://sioybmdfdezwlynkpepl.supabase.co/storage/v1/object/course-pdfs',
+       array[extensions.http_header('apikey','sb_publishable_FeURDQ5yVGBwAper3ePeEg_4zQK1W96')],
        'application/json',json_build_object('prefixes',array[r.object_key])::text)::extensions.http_request);
      if response.status not between 200 and 299 then
        raise warning 'Storage cleanup of resource % returned %',r.id,response.status;

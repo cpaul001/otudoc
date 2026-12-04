@@ -7,11 +7,11 @@ bool cloudStorageEnabled = false;
 Future<void> initializeSupabaseIfConfigured() async {
   const url = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://dkqmwrdsanqnkbmkomhf.supabase.co',
+    defaultValue: 'https://sioybmdfdezwlynkpepl.supabase.co',
   );
   const key = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
-    defaultValue: 'sb_publishable_ozMAZG7HjGU1vOVrHl_JzA_wv-8PcGo',
+    defaultValue: 'sb_publishable_FeURDQ5yVGBwAper3ePeEg_4zQK1W96',
   );
 
   final uri = Uri.tryParse(url);
