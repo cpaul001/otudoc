@@ -176,11 +176,13 @@ class CoursesScreen extends StatefulWidget {
     required this.userEmail,
     this.userDisplayName,
     this.bottomBar,
+    this.courseBottomBar,
   });
 
   final String userEmail;
   final String? userDisplayName;
   final Widget? bottomBar;
+  final Widget? courseBottomBar;
 
   @override
   State<CoursesScreen> createState() => _CoursesScreenState();
@@ -384,7 +386,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                                         Navigator.of(context).push(
                                           MaterialPageRoute(
                                             builder: (_) => ResourcesScreen(
-                                              bottomBar: widget.bottomBar,
+                                              bottomBar: widget.courseBottomBar,
                                               courseCode: course.code,
                                               courseName: course.name,
                                               userEmail: widget.userEmail,

@@ -25,27 +25,95 @@ class _MainNavigationState extends State<MainNavigation> {
     if (index != selected) setState(() => selected = index);
   }
 
+  static const destinations = [
+    NavigationDestination(
+      icon: Icon(Icons.menu_book_outlined),
+      selectedIcon: Icon(Icons.menu_book),
+      label: 'Courses',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.bookmark_outline),
+      selectedIcon: Icon(Icons.bookmark),
+      label: 'Saved',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.person_outline),
+      selectedIcon: Icon(Icons.person),
+      label: 'Account',
+    ),
+  ];
+
   Widget bar(int index) => NavigationBar(
     selectedIndex: index,
     onDestinationSelected: select,
-    destinations: const [
-      NavigationDestination(
-        icon: Icon(Icons.menu_book_outlined),
-        selectedIcon: Icon(Icons.menu_book),
-        label: 'Courses',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.bookmark_outline),
-        selectedIcon: Icon(Icons.bookmark),
-        label: 'Saved',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.person_outline),
-        selectedIcon: Icon(Icons.person),
-        label: 'Account',
-      ),
-    ],
+    destinations: destinations,
   );
+
+  Widget courseBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            for (var i = 0; i < destinations.length; i++)
+              Expanded(
+                child: Semantics(
+                  selected: i == 0,
+                  button: true,
+                  child: InkWell(
+                    onTap: () {
+                      if (i == 0) {
+                        courses.currentState!.popUntil(
+                          (route) => route.isFirst,
+                        );
+                      } else {
+                        select(i);
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension,
+                      ),
+                      child: Center(
+                        heightFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                destinations[i].label,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: i == 0
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant,
+                                    ),
+                              ),
+                              const SizedBox(height: 3),
+                              Container(
+                                width: 28,
+                                height: 2,
+                                color: i == 0
+                                    ? colors.primary
+                                    : Colors.transparent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
@@ -66,10 +134,11 @@ class _MainNavigationState extends State<MainNavigation> {
           child: Navigator(
             key: courses,
             onGenerateRoute: (_) => MaterialPageRoute<void>(
-              builder: (_) => CoursesScreen(
+              builder: (context) => CoursesScreen(
                 userEmail: widget.userEmail,
                 userDisplayName: widget.userDisplayName,
                 bottomBar: bar(0),
+                courseBottomBar: courseBar(context),
               ),
             ),
           ),

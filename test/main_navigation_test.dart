@@ -34,8 +34,10 @@ void main() {
         matching: find.text(name),
       );
       await tap(find.text('Open course').first);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Saved'), findsOneWidget);
       await tap(find.text('Discussion'));
-      await tap(tab('Saved'));
+      await tap(find.text('Saved'));
       expect(find.byTooltip('Refresh saved resources'), findsOneWidget);
       await tap(tab('Account'));
       expect(find.text('Test Student'), findsOneWidget);
@@ -51,7 +53,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Course hub'), findsOneWidget);
-      await tester.binding.handlePopRoute();
+      await tap(find.text('Courses'));
       await tester.pumpAndSettle();
       expect(find.byType(DrawerController), findsOneWidget);
     },
