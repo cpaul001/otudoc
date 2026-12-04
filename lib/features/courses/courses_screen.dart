@@ -4,7 +4,6 @@ import 'shared_pdf_screen.dart';
 
 import 'package:flutter/material.dart';
 
-import '../auth/auth_service.dart';
 import '../discussion/discussion_view.dart';
 import '../settings/settings_screen.dart';
 import 'resource_pdf_preview.dart';
@@ -176,10 +175,12 @@ class CoursesScreen extends StatefulWidget {
     super.key,
     required this.userEmail,
     this.userDisplayName,
+    this.bottomBar,
   });
 
   final String userEmail;
   final String? userDisplayName;
+  final Widget? bottomBar;
 
   @override
   State<CoursesScreen> createState() => _CoursesScreenState();
@@ -297,27 +298,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
     return Scaffold(
       drawer: const CourseDrawer(),
-      appBar: AppBar(
-        title: const Text('Courses'),
-        actions: [
-          if (cloudStorageEnabled)
-            IconButton(
-              tooltip: 'Saved resources',
-              icon: const Icon(Icons.bookmark_outline),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const SavedResourcesScreen(),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => AuthService().signOut(),
-          ),
-        ],
-      ),
+      bottomNavigationBar: widget.bottomBar,
+      appBar: AppBar(title: const Text('Courses')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -402,6 +384,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                                         Navigator.of(context).push(
                                           MaterialPageRoute(
                                             builder: (_) => ResourcesScreen(
+                                              bottomBar: widget.bottomBar,
                                               courseCode: course.code,
                                               courseName: course.name,
                                               userEmail: widget.userEmail,
@@ -460,6 +443,7 @@ class ResourcesScreen extends StatefulWidget {
     required this.courseName,
     required this.userEmail,
     this.userDisplayName,
+    this.bottomBar,
     this.store,
     this.pickPdf,
   });
@@ -468,6 +452,7 @@ class ResourcesScreen extends StatefulWidget {
   final String courseName;
   final String userEmail;
   final String? userDisplayName;
+  final Widget? bottomBar;
 
   /// Where resources are saved. Defaults to SQLite on Android; tests pass a
   /// MemoryResourceStore.
@@ -776,6 +761,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     final resources = _visibleResources;
 
     return Scaffold(
+      bottomNavigationBar: widget.bottomBar,
       appBar: AppBar(
         title: const Text('Course hub'),
         actions: [

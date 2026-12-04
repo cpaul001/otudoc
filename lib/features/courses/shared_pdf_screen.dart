@@ -127,7 +127,8 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
 }
 
 class SavedResourcesScreen extends StatefulWidget {
-  const SavedResourcesScreen({super.key});
+  const SavedResourcesScreen({super.key, this.bottomBar});
+  final Widget? bottomBar;
   @override
   State<SavedResourcesScreen> createState() => _SavedResourcesScreenState();
 }
@@ -138,6 +139,7 @@ class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
       setState(() => resources = SharedResourceStore.instance.saved());
   @override
   Widget build(BuildContext context) => Scaffold(
+    bottomNavigationBar: widget.bottomBar,
     appBar: AppBar(
       title: const Text('Saved'),
       actions: [
