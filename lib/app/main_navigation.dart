@@ -176,6 +176,7 @@ class _SectionBar extends StatelessWidget {
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             ClipRect(
                               child: Align(
