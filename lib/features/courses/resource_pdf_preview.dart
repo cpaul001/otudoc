@@ -67,7 +67,7 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
     final colors = theme.colorScheme;
     final muted = colors.onSurfaceVariant;
     final detailsStyle = theme.textTheme.bodyMedium?.copyWith(color: muted);
-    const headerColor = Color(0xFF5545F4);
+    final headerColor = colors.primary;
 
     return PopScope(
       canPop: !_expanded,

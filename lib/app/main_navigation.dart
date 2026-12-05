@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:otudoc/features/news_feed/news_feed_screen.dart';
 
 import '../features/courses/courses_screen.dart';
 import '../features/courses/shared_pdf_screen.dart';
@@ -26,6 +27,11 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   static const destinations = [
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Home',
+    ),
     NavigationDestination(
       icon: Icon(Icons.menu_book_outlined),
       selectedIcon: Icon(Icons.menu_book),
@@ -72,6 +78,7 @@ class _MainNavigationState extends State<MainNavigation> {
           child: IndexedStack(
             index: selected,
             children: [
+              const NewsFeedScreen(),
               NavigatorPopHandler<Object?>(
                 enabled: selected == 0,
                 onPopWithResult: (_) {
@@ -92,11 +99,11 @@ class _MainNavigationState extends State<MainNavigation> {
                 ),
               ),
               // Read bookmarks again after returning from another tab.
-              if (selected == 1)
+              if (selected == 2)
                 const SavedResourcesScreen()
               else
                 const SizedBox.shrink(),
-              if (selected == 2)
+              if (selected == 3)
                 AccountScreen(
                   userEmail: widget.userEmail,
                   userDisplayName: widget.userDisplayName,
@@ -106,7 +113,7 @@ class _MainNavigationState extends State<MainNavigation> {
             ],
           ),
         ),
-        if (selected != 0 ||
+        if (selected != 1 ||
             compact ||
             courseRoute == Navigator.defaultRouteName)
           _SectionBar(
