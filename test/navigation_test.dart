@@ -40,6 +40,22 @@ Future<void> openUpload(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Course membership snackbar expires with Undo available', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: CoursesScreen(userEmail: 'demo@ontariotechu.net')),
+    );
+    await tester.tap(find.text('Join course').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Joined CSCI 2010U'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Joined CSCI 2010U'), findsNothing);
+    expect(find.text('Undo'), findsNothing);
+  });
+
   testWidgets('Clean upload exits; edited upload can keep or discard changes', (
     tester,
   ) async {
@@ -121,6 +137,23 @@ void main() {
     expect(find.byType(UploadResourceScreen), findsNothing);
     expect(find.text('Video demo notes'), findsOneWidget);
     expect(find.text('Discard upload?'), findsNothing);
+    expect(find.text('"Video demo notes" uploaded'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('"Video demo notes" uploaded'), findsNothing);
+
+    await tester.longPress(find.text('Video demo notes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resource deleted'), findsOneWidget);
+    expect(find.text('UNDO'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Resource deleted'), findsNothing);
+    expect(find.text('Video demo notes'), findsNothing);
   });
 
   testWidgets('Upload without a PDF shows an error and stays on the form', (

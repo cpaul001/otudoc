@@ -279,6 +279,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
         SnackBar(
           content: Text(join ? 'Joined ${course.code}' : 'Left ${course.code}'),
           duration: const Duration(seconds: 6),
+          persist: false,
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () {
@@ -575,15 +576,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }).toList()..sort((a, b) => b.uploadedAt.compareTo(a.uploadedAt));
   }
 
-  void _showSnackBar(String message, {SnackBarAction? action}) {
+  void _showSnackBar(String message) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: action,
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
   }
 
@@ -651,11 +648,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
     if (!mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     final snackBar = messenger.showSnackBar(
       SnackBar(
         content: const Text('Resource deleted'),
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        persist: false,
         action: SnackBarAction(
           label: 'UNDO',
           onPressed: () async {
