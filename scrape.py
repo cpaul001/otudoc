@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 
 BASE_URL = "https://news.ontariotechu.ca/"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; Otu-docs/1.0)"
+    "User-Agent": "Mozilla/5.0 (compatible; OntarioTechNewsScraper/1.0)"
 }
 
 
@@ -23,7 +23,8 @@ def scrape_articles():
 
         if "news.ontariotechu.ca/archives/" not in full_url:
             continue
-        if full_url.rstrip("/").endswith("/archives") or "/archives/20" in full_url.split("#")[0] and full_url.endswith("/index.php"):
+        clean_path = full_url.split("#")[0].split("?")[0].rstrip("/")
+        if clean_path.endswith("/archives") or clean_path.endswith("/archives/index.php"):
             continue
         if full_url in seen_urls:
             continue
