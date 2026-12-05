@@ -513,7 +513,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _loadError = 'Could not load resources.';
+        _loadError =
+            'Could not load resources. Check your connection and retry.';
       });
     }
   }
@@ -610,6 +611,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       _typeFilter = null;
     });
     _showSnackBar('"${newResource.title}" uploaded');
+    if (_loadError != null) await _loadResources();
   }
 
   Future<void> _confirmDelete(Resource resource) async {
@@ -899,7 +901,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                             ),
                             subtitle: Text(
                               resource.hasFile
-                                  ? resource.summary
+                                  ? resource.cloudKey == null
+                                        ? '${resource.summary} · On this device'
+                                        : resource.summary
                                   : '${resource.type.label} | Sample · No PDF',
                             ),
                             trailing: resource.isMine
@@ -923,7 +927,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: ElevatedButton.icon(
-                  onPressed: _openUploadForm,
+                  onPressed: _loading ? null : _openUploadForm,
                   icon: const Icon(Icons.upload_file),
                   label: const Text('Upload resource'),
                 ),
@@ -1122,7 +1126,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
             e is FormatException
                 ? e.message
                 : cloudStorageEnabled
-                ? 'Could not finish saving. Check your connection and try again.'
+                ? 'Could not confirm the upload. Check your connection and retry.'
                 : 'Upload failed. Please try again.',
           ),
         ),
@@ -1332,10 +1336,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const CircularProgressIndicator()
-                    : const Text('Upload'),
+                child: Text(_saving ? 'Uploading PDF…' : 'Upload'),
               ),
+              if (_saving) const LinearProgressIndicator(),
             ],
           ),
         ),
