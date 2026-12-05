@@ -59,7 +59,9 @@ def test_sharing():
         return call("POST", "/functions/v1/course-pdf", token, json={"id":document_id})
 
     def visible(token):
-        return check(call("GET", resources, token, params={"id": f"eq.{document_id}"})).json()
+        return check(call("GET", resources, token, params={
+            "id": f"eq.{document_id}", "course": f"eq.{COURSE}", "ready": "eq.true",
+        })).json()
 
     try:
         for _ in range(3):
@@ -75,11 +77,14 @@ def test_sharing():
                      json={"course":COURSE, "details":details, "object_key":key})).json()[0]
         document_id = row["id"]
         check(call("POST", files, author, data=payload, headers={"Content-Type":"application/pdf", "cache-control":"max-age=0"}))
+        assert not visible(author) and not visible(member)
         check(action(author, "publish"))
-        assert visible(member) and not visible(outsider) and not visible(None)
+        assert visible(author) == visible(member) and visible(member)
+        assert not visible(outsider) and not visible(None)
         check(call("GET", read, member), (400,401,403,404))
         downloaded = check(preview(member)).content
-        assert downloaded == payload
+        assert check(preview(author)).content == downloaded == payload
+        print("Uploader and classmate listed the same PDF and opened identical bytes.")
         check(preview(outsider), (400,401,403,404))
         check(preview(None), (400,401,403,404))
         assert not action(member,"delete").ok
@@ -101,7 +106,9 @@ def test_sharing():
         print(f"Verify cron cleanup for resource {document_id} and object {key}.")
     finally:
         try:
-            if document_id is not None and tokens and visible(tokens[0]):
+            if document_id is not None and tokens and check(call(
+                "GET", resources, tokens[0], params={"id": f"eq.{document_id}"},
+            )).json():
                 check(action(tokens[0], "delete"))
         finally:
             for token in tokens:

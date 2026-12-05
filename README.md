@@ -9,7 +9,7 @@ OTUDOC is a Flutter Android application for Ontario Tech students to browse cour
 - Clinton Paul-Chinka (100965438)
 - Bisayo Awude (100871551)
 - Andy Donghakia (100989635)
-- Derrin Manoj (student ID to be supplied by the team)
+- Derrin Manoj (100926997)
 
 ## Requirements
 

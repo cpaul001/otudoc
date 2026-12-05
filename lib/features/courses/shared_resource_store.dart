@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import 'courses_screen.dart';
@@ -76,14 +77,18 @@ class SharedResourceStore extends ResourceStore {
         .eq('course', courseCode)
         .eq('ready', true)
         .order('created_at');
-    final local = await ResourceStore.instance.loadFor(
-      courseCode,
-      currentUserEmail,
-    );
-    return [
-      ...rows.map(_resource),
-      ...local.where((r) => r.hasFile && r.isMine),
-    ];
+    final resources = rows.map(_resource).toList();
+    try {
+      final local = await ResourceStore.instance.loadFor(
+        courseCode,
+        currentUserEmail,
+      );
+      resources.addAll(local.where((r) => r.hasFile && r.isMine));
+    } on Exception catch (error) {
+      // A problem reading older device copies should not hide shared PDFs.
+      debugPrint('Could not load device resources (${error.runtimeType}).');
+    }
+    return resources;
   }
 
   @override
@@ -149,6 +154,7 @@ class SharedResourceStore extends ResourceStore {
         }
       }
       await _action(row['id'], 'publish');
+      row = await table.select().eq('id', row['id']).eq('ready', true).single();
     }
     return _resource(row);
   }
@@ -196,18 +202,29 @@ class SharedResourceStore extends ResourceStore {
           .maybeSingle() !=
       null;
   Future<void> setSaved(Resource r, bool save) async {
-    if (save) {
-      try {
-        await _db.from('otu_saved').insert({'resource': r.id});
-      } on PostgrestException catch (e) {
-        if (e.code != '23505') rethrow;
+    try {
+      if (save) {
+        try {
+          await _db.from('otu_saved').insert({'resource': r.id});
+        } on PostgrestException catch (e) {
+          if (e.code != '23505') rethrow;
+        }
+      } else {
+        await _db
+            .from('otu_saved')
+            .delete()
+            .eq('resource', r.id!)
+            .eq('student', _user.uid);
       }
-    } else {
-      await _db
-          .from('otu_saved')
-          .delete()
-          .eq('resource', r.id!)
-          .eq('student', _user.uid);
+    } catch (_) {
+      // The write may have committed even if the client lost its response.
+      bool? confirmed;
+      try {
+        confirmed = await isSaved(r);
+      } catch (_) {
+        // Keep the original write error if verification also fails.
+      }
+      if (confirmed != save) rethrow;
     }
   }
 }
