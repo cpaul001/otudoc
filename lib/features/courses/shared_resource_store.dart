@@ -194,6 +194,43 @@ class SharedResourceStore extends ResourceStore {
     return rows.map((r) => _resource(r['otu_resources'])).toList();
   }
 
+  Future<List<({Resource resource, int hearts})>> myUploads() async {
+    final rows = await _db
+        .from('otu_resources')
+        .select()
+        .eq('author', _user.uid)
+        .eq('ready', true)
+        .order('created_at', ascending: false);
+    return [
+      for (final row in rows)
+        (resource: _resource(row), hearts: row['heart_count'] as int? ?? 0),
+    ];
+  }
+
+  Future<bool> isLiked(Resource resource) async =>
+      await _db
+          .from('otu_hearts')
+          .select('resource')
+          .eq('resource', resource.id!)
+          .maybeSingle() !=
+      null;
+
+  Future<void> setLiked(Resource resource, bool liked) async {
+    final hearts = _db.from('otu_hearts');
+    if (liked) {
+      try {
+        await hearts.insert({'resource': resource.id});
+      } on PostgrestException catch (error) {
+        if (error.code != '23505') rethrow;
+      }
+    } else {
+      await hearts
+          .delete()
+          .eq('resource', resource.id!)
+          .eq('student', _user.uid);
+    }
+  }
+
   Future<bool> isSaved(Resource r) async =>
       await _db
           .from('otu_saved')

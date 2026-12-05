@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/courses/shared_pdf_screen.dart';
 import '../features/account/account_screen.dart';
+import '../features/account/my_uploads_screen.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({
@@ -20,6 +21,7 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   final courses = GlobalKey<NavigatorState>();
   int selected = 0;
+  bool showingUploads = false;
 
   void select(int index) {
     if (index != selected) setState(() => selected = index);
@@ -64,7 +66,11 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) => PopScope<Object?>(
     canPop: selected == 0,
     onPopInvokedWithResult: (popped, _) {
-      if (!popped && selected != 0) select(0);
+      if (!popped && selected == 2 && showingUploads) {
+        setState(() => showingUploads = false);
+      } else if (!popped && selected != 0) {
+        select(0);
+      }
     },
     child: Column(
       children: [
@@ -96,8 +102,13 @@ class _MainNavigationState extends State<MainNavigation> {
                 const SavedResourcesScreen()
               else
                 const SizedBox.shrink(),
-              if (selected == 2)
+              if (selected == 2 && showingUploads)
+                MyUploadsScreen(
+                  onBack: () => setState(() => showingUploads = false),
+                )
+              else if (selected == 2)
                 AccountScreen(
+                  onMyUploads: () => setState(() => showingUploads = true),
                   userEmail: widget.userEmail,
                   userDisplayName: widget.userDisplayName,
                 )

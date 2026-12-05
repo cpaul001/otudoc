@@ -7,9 +7,11 @@ class AccountScreen extends StatelessWidget {
   const AccountScreen({
     super.key,
     required this.userEmail,
+    required this.onMyUploads,
     this.userDisplayName,
   });
   final String userEmail;
+  final VoidCallback onMyUploads;
   final String? userDisplayName;
 
   @override
@@ -26,6 +28,11 @@ class AccountScreen extends StatelessWidget {
               title: Text(name.isEmpty ? userEmail : name),
               subtitle: name.isEmpty ? null : Text(userEmail),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.upload_file_outlined),
+            title: const Text('My uploads'),
+            onTap: onMyUploads,
           ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),

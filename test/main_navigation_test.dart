@@ -49,6 +49,12 @@ void main() {
       expect(find.byTooltip('Refresh saved resources'), findsOneWidget);
       await tap(tab('Account'));
       expect(find.text('Test Student'), findsOneWidget);
+      await tap(find.text('My uploads'));
+      expect(find.byTooltip('Refresh uploads'), findsOneWidget);
+      expect(bar, findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Test Student'), findsOneWidget);
       await tap(find.text('Settings'));
       expect(bar, findsNothing);
       await tester.pageBack();

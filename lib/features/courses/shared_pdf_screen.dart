@@ -20,7 +20,30 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   final store = SharedResourceStore.instance;
   late Future<Uint8List> pdf = store.download(widget.resource);
   late Future<bool> saved = store.isSaved(widget.resource);
+  late Future<bool> liked = store.isLiked(widget.resource);
   bool busy = false;
+
+  Future<void> _toggleHeart(bool value) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await store.setLiked(widget.resource, value);
+      if (mounted) {
+        setState(() {
+          liked = Future.value(value);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        _message('Could not confirm your like. Try again.');
+        setState(() {
+          liked = store.isLiked(widget.resource);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _save(bool value) async {
     setState(() => busy = true);
@@ -96,6 +119,28 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
           child: Wrap(
             spacing: 12,
             children: [
+              FutureBuilder<bool>(
+                future: liked,
+                builder: (context, state) => IconButton(
+                  tooltip: state.hasError
+                      ? 'Retry like'
+                      : state.data == true
+                      ? 'Unlike'
+                      : 'Like',
+                  icon: Icon(
+                    state.data == true ? Icons.favorite : Icons.favorite_border,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : state.hasError
+                      ? () => setState(() {
+                          liked = store.isLiked(widget.resource);
+                        })
+                      : state.hasData
+                      ? () => _toggleHeart(!state.data!)
+                      : null,
+                ),
+              ),
               FutureBuilder<bool>(
                 future: saved,
                 builder: (context, s) {
