@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:otudoc/features/news_feed/news_feed_screen.dart';
 
 import '../features/courses/courses_screen.dart';
 import '../features/courses/shared_pdf_screen.dart';
@@ -19,6 +20,7 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   final courses = GlobalKey<NavigatorState>();
+  static const coursesIndex = 1;
   int selected = 0;
 
   void select(int index) {
@@ -26,6 +28,11 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   static const destinations = [
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Home',
+    ),
     NavigationDestination(
       icon: Icon(Icons.menu_book_outlined),
       selectedIcon: Icon(Icons.menu_book),
@@ -50,10 +57,11 @@ class _MainNavigationState extends State<MainNavigation> {
     });
   });
 
-  bool get compact => selected == 0 && courseRoute == ResourcesScreen.routeName;
+  bool get compact =>
+      selected == coursesIndex && courseRoute == ResourcesScreen.routeName;
 
   void selectDestination(int index) {
-    if (compact && index == 0) {
+    if (compact && index == coursesIndex) {
       courses.currentState!.popUntil((route) => route.isFirst);
     } else {
       select(index);
@@ -62,7 +70,7 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: selected == 0,
+    canPop: selected == 0 || selected == coursesIndex,
     onPopInvokedWithResult: (popped, _) {
       if (!popped && selected != 0) select(0);
     },
@@ -72,10 +80,12 @@ class _MainNavigationState extends State<MainNavigation> {
           child: IndexedStack(
             index: selected,
             children: [
+              const NewsFeedScreen(),
               NavigatorPopHandler<Object?>(
-                enabled: selected == 0,
+                enabled: selected == coursesIndex,
                 onPopWithResult: (_) {
-                  if (selected == 0 && courses.currentState!.canPop()) {
+                  if (selected == coursesIndex &&
+                      courses.currentState!.canPop()) {
                     courses.currentState!.maybePop();
                   }
                 },
@@ -92,11 +102,11 @@ class _MainNavigationState extends State<MainNavigation> {
                 ),
               ),
               // Read bookmarks again after returning from another tab.
-              if (selected == 1)
+              if (selected == 2)
                 const SavedResourcesScreen()
               else
                 const SizedBox.shrink(),
-              if (selected == 2)
+              if (selected == 3)
                 AccountScreen(
                   userEmail: widget.userEmail,
                   userDisplayName: widget.userDisplayName,
@@ -106,7 +116,7 @@ class _MainNavigationState extends State<MainNavigation> {
             ],
           ),
         ),
-        if (selected != 0 ||
+        if (selected != coursesIndex ||
             compact ||
             courseRoute == Navigator.defaultRouteName)
           _SectionBar(

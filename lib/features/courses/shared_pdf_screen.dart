@@ -26,11 +26,16 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
     setState(() => busy = true);
     try {
       await store.setSaved(widget.resource, value);
-      if (mounted) setState(() => saved = Future.value(value));
     } catch (_) {
       if (mounted) _message('Could not update Saved. Try again.');
+      return;
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+    if (mounted) {
+      setState(() {
+        saved = Future.value(value);
+      });
     }
   }
 
@@ -61,8 +66,9 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
           appBar: AppBar(title: Text(widget.resource.title)),
           body: Center(
             child: TextButton(
-              onPressed: () =>
-                  setState(() => pdf = store.download(widget.resource)),
+              onPressed: () => setState(() {
+                pdf = store.download(widget.resource);
+              }),
               child: const Text('Resource unavailable. Retry'),
             ),
           ),
@@ -149,8 +155,9 @@ class SavedResourcesScreen extends StatefulWidget {
 
 class _SavedResourcesScreenState extends State<SavedResourcesScreen> {
   late Future<List<Resource>> resources = SharedResourceStore.instance.saved();
-  void refresh() =>
-      setState(() => resources = SharedResourceStore.instance.saved());
+  void refresh() => setState(() {
+    resources = SharedResourceStore.instance.saved();
+  });
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(

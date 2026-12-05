@@ -32,6 +32,7 @@ void main() {
       final bar = find.byKey(const ValueKey('section-navigation'));
       Finder tab(String name) =>
           find.descendant(of: bar, matching: find.text(name));
+      await tap(tab('Courses'));
       final fullHeight = tester.getSize(bar).height;
       final open = find.text('Open course').first;
       await tester.ensureVisible(open);
