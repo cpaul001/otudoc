@@ -154,7 +154,7 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
             itemCount: articles.length,
             itemBuilder: (context, index) {
               final article = articles[index];
-              return Card(
+              final card = Card(
                 clipBehavior: Clip.antiAlias,
                 margin: const EdgeInsets.only(bottom: 12),
                 child: InkWell(
@@ -181,6 +181,18 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                   ),
                 ),
               );
+              return index == 0
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text('Latest', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                        ),
+                        card,
+                      ],
+                    )
+                  : card;
             },
           );
         },
