@@ -15,7 +15,7 @@ Deno.serve(async (request) => {
   });
   if (!lookup.ok) return deny(lookup.status === 401 ? 401 : 503);
   const [row] = await lookup.json();
-  if (!row || !/^shared\/[a-f0-9]{32}\.pdf$/.test(row.object_key)) return deny(404);
+  if (!row || !/^shared\/[a-f0-9]{32}\.(?:pdf|jpg)$/.test(row.object_key)) return deny(404);
 
   // The authorized row supplies the entire path. The client only supplies a document ID.
   const file = await fetch(base + "/storage/v1/object/authenticated/course-pdfs/" + row.object_key, {

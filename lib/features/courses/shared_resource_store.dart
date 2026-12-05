@@ -87,16 +87,29 @@ class SharedResourceStore extends ResourceStore {
   }
 
   @override
-  Future<Resource> add(Resource draft, PickedPdf file) async {
+  Future<Resource> add(Resource draft, PickedResourceFile file) async {
     final pdf = File(file.path);
     if (await pdf.length() > cloudPdfLimit) {
-      throw const FormatException('PDF exceeds 10 MiB.');
+      throw const FormatException('File exceeds 10 MiB.');
     }
     final bytes = await pdf.readAsBytes();
-    if (bytes.length < 5 ||
-        ascii.decode(bytes.take(5).toList(), allowInvalid: true) != '%PDF-') {
-      throw const FormatException('Choose a valid PDF file.');
+    final valid = file.isPhoto
+        ? bytes.length >= 3 &&
+              bytes[0] == 255 &&
+              bytes[1] == 216 &&
+              bytes[2] == 255
+        : bytes.length >= 5 &&
+              ascii.decode(bytes.take(5).toList(), allowInvalid: true) ==
+                  '%PDF-';
+    if (!valid) {
+      throw FormatException(
+        file.isPhoto
+            ? 'The camera did not return a valid JPEG.'
+            : 'Choose a valid PDF file.',
+      );
     }
+    final extension = file.isPhoto ? 'jpg' : 'pdf';
+    final mimeType = file.isPhoto ? 'image/jpeg' : 'application/pdf';
     final details = {
       'title': draft.title,
       'type': draft.type.name,
@@ -115,7 +128,7 @@ class SharedResourceStore extends ResourceStore {
       sha256.convert(bytes).toString(),
     ]);
     final key =
-        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.pdf';
+        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.$extension';
     final table = _db.from('otu_resources');
     Map<String, dynamic> row;
     try {
@@ -136,10 +149,7 @@ class SharedResourceStore extends ResourceStore {
         await _files.uploadBinary(
           key,
           bytes,
-          fileOptions: const FileOptions(
-            contentType: 'application/pdf',
-            cacheControl: '0',
-          ),
+          fileOptions: FileOptions(contentType: mimeType, cacheControl: '0'),
         );
       } on StorageException catch (e) {
         if (e.statusCode != '409' &&
