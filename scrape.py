@@ -1,68 +1,65 @@
 import json
-import re
 from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
-BASE_URL = "https://news.ontariotechu.ca"
-ARCHIVE_URL = f"{BASE_URL}/archives/"
-HEADERS = {"User-Agent": "OTU-Docs/1.0"}
+BASE_URL = "https://news.ontariotechu.ca/"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; Otu-docs/1.0)"
+}
 
-def fetch_latest_articles(limit=20):
-    res = requests.get(ARCHIVE_URL, headers=HEADERS, timeout=15)
-    res.raise_for_status()
-    soup = BeautifulSoup(res.text, "html.parser")
 
-    article_links = []
-    seen = set()
-    for a in soup.find_all("a", href=True):
-        href = a["href"]
-        if re.search(r"/archives/\d{4}/\d{2}/[^/]+\.php$", href):
-            full_url = urljoin(BASE_URL, href)
-            if full_url not in seen:
-                seen.add(full_url)
-                article_links.append(full_url)
-        if len(article_links) >= limit:
+def scrape_articles():
+    resp = requests.get(BASE_URL, headers=HEADERS, timeout=20)
+    resp.raise_for_status()
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    articles = []
+    seen_urls = set()
+
+    for link in soup.find_all("a", href=True):
+        href = link["href"].strip()
+        full_url = urljoin(BASE_URL, href)
+
+        if "news.ontariotechu.ca/archives/" not in full_url:
+            continue
+        if full_url.rstrip("/").endswith("/archives") or "/archives/20" in full_url.split("#")[0] and full_url.endswith("/index.php"):
+            continue
+        if full_url in seen_urls:
+            continue
+
+        title = " ".join(link.get_text(" ", strip=True).split())
+        if len(title) < 10:
+            continue
+
+        container = link.find_parent(["article", "div", "li"]) or link
+        img = container.find("img")
+        image_url = ""
+        if img:
+            src = img.get("src") or img.get("data-src") or ""
+            if src:
+                image_url = urljoin(BASE_URL, src.strip())
+
+        seen_urls.add(full_url)
+        articles.append({
+            "title": title,
+            "url": full_url,
+            "imageUrl": image_url,
+        })
+
+        if len(articles) >= 20:
             break
 
-    articles = []
-    for url in article_links:
-        try:
-            art_res = requests.get(url, headers=HEADERS, timeout=15)
-            art_soup = BeautifulSoup(art_res.text, "html.parser")
+    print(f"Scraped {len(articles)} articles from {BASE_URL}")
+    return articles
 
-            og_title = art_soup.find("meta", property="og:title")
-            title = (
-                og_title["content"].strip()
-                if og_title and og_title.get("content")
-                else art_soup.find("h1").get_text(strip=True)
-            )
 
-            og_image = art_soup.find("meta", property="og:image")
-            image_url = (
-                urljoin(BASE_URL, og_image["content"].strip())
-                if og_image and og_image.get("content")
-                else ""
-            )
-
-            text = art_soup.get_text(" ", strip=True)
-            date_match = re.search(
-                r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}",
-                text,
-            )
-            pub_date = date_match.group(0) if date_match else ""
-
-            articles.append({
-                "title": title,
-                "date": pub_date,
-                "url": url,
-                "imageUrl": image_url,
-            })
-        except Exception as e:
-            print(f"Skipping {url}: {e}")
-
+def main():
+    articles = scrape_articles()
     with open("news.json", "w", encoding="utf-8") as f:
         json.dump(articles, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
 
 if __name__ == "__main__":
-    fetch_latest_articles(20)
+    main()
