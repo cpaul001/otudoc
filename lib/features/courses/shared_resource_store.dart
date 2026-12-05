@@ -202,18 +202,29 @@ class SharedResourceStore extends ResourceStore {
           .maybeSingle() !=
       null;
   Future<void> setSaved(Resource r, bool save) async {
-    if (save) {
-      try {
-        await _db.from('otu_saved').insert({'resource': r.id});
-      } on PostgrestException catch (e) {
-        if (e.code != '23505') rethrow;
+    try {
+      if (save) {
+        try {
+          await _db.from('otu_saved').insert({'resource': r.id});
+        } on PostgrestException catch (e) {
+          if (e.code != '23505') rethrow;
+        }
+      } else {
+        await _db
+            .from('otu_saved')
+            .delete()
+            .eq('resource', r.id!)
+            .eq('student', _user.uid);
       }
-    } else {
-      await _db
-          .from('otu_saved')
-          .delete()
-          .eq('resource', r.id!)
-          .eq('student', _user.uid);
+    } catch (_) {
+      // The write may have committed even if the client lost its response.
+      bool? confirmed;
+      try {
+        confirmed = await isSaved(r);
+      } catch (_) {
+        // Keep the original write error if verification also fails.
+      }
+      if (confirmed != save) rethrow;
     }
   }
 }
