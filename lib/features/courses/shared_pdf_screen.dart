@@ -42,7 +42,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       final uri = await FilePicker.saveFile(
         fileName: widget.resource.fileName ?? 'document.pdf',
         bytes: await pdf,
-        mimeType: widget.resource.isPhoto ? 'image/jpeg' : 'application/pdf',
+        mimeType: widget.resource.mimeType,
       );
       if (mounted && uri != null) _message('File downloaded');
     } catch (_) {

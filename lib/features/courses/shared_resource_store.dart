@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import 'courses_screen.dart';
@@ -88,28 +89,21 @@ class SharedResourceStore extends ResourceStore {
 
   @override
   Future<Resource> add(Resource draft, PickedResourceFile file) async {
-    final pdf = File(file.path);
-    if (await pdf.length() > cloudPdfLimit) {
+    final attachment = File(file.path);
+    if (await attachment.length() > cloudPdfLimit) {
       throw const FormatException('File exceeds 10 MiB.');
     }
-    final bytes = await pdf.readAsBytes();
-    final valid = file.isPhoto
-        ? bytes.length >= 3 &&
-              bytes[0] == 255 &&
-              bytes[1] == 216 &&
-              bytes[2] == 255
-        : bytes.length >= 5 &&
-              ascii.decode(bytes.take(5).toList(), allowInvalid: true) ==
-                  '%PDF-';
-    if (!valid) {
-      throw FormatException(
-        file.isPhoto
-            ? 'The camera did not return a valid JPEG.'
-            : 'Choose a valid PDF file.',
-      );
+    final bytes = await attachment.readAsBytes();
+    final extension = file.extension;
+    final (mimeType, header) = switch (extension) {
+      'pdf' => ('application/pdf', '%PDF-'.codeUnits),
+      'jpg' => ('image/jpeg', const [255, 216, 255]),
+      'png' => ('image/png', const [137, 80, 78, 71, 13, 10, 26, 10]),
+      _ => throw const FormatException('Choose a PDF, PNG, or JPEG file.'),
+    };
+    if (!listEquals(bytes.take(header.length).toList(), header)) {
+      throw const FormatException('The file contents do not match its format.');
     }
-    final extension = file.isPhoto ? 'jpg' : 'pdf';
-    final mimeType = file.isPhoto ? 'image/jpeg' : 'application/pdf';
     final details = {
       'title': draft.title,
       'type': draft.type.name,

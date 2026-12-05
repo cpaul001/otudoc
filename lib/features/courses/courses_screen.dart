@@ -106,7 +106,14 @@ class Resource {
   /// True when a real PDF is attached (false for sample data).
   bool get hasFile => cloudKey != null || filePath != null;
 
-  bool get isPhoto => cloudKey?.endsWith('.jpg') ?? false;
+  bool get isPhoto =>
+      cloudKey?.endsWith('.jpg') == true || cloudKey?.endsWith('.png') == true;
+
+  String get mimeType => cloudKey?.endsWith('.png') == true
+      ? 'image/png'
+      : isPhoto
+      ? 'image/jpeg'
+      : 'application/pdf';
 
   String get summary {
     final parts = [type.label, isPhoto ? 'Photo' : 'PDF'];
@@ -600,7 +607,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           courseCode: widget.courseCode,
           userEmail: widget.userEmail,
           store: _store,
-          pickPdf: widget.pickPdf ?? pickPdfFromDevice,
+          pickPdf:
+              widget.pickPdf ??
+              () => pickPdfFromDevice(
+                includeImages: _store is SharedResourceStore,
+              ),
         ),
       ),
     );
@@ -1186,7 +1197,6 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
             path: photo.path,
             name: 'Course photo.jpg',
             sizeBytes: size,
-            isPhoto: true,
           );
           _pagesController.clear();
           if (_titleController.text.trim().isEmpty) {
@@ -1204,8 +1214,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     }
   }
 
-  /// Lets the user choose a PDF and checks it before accepting it.
-  Future<void> _choosePdf() async {
+  bool get _acceptsImages => widget.store is SharedResourceStore;
+
+  Future<void> _chooseFile() async {
     FocusScope.of(context).unfocus();
     PickedResourceFile? result;
     try {
@@ -1222,9 +1233,15 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     final picked = result; // non-null from here on
 
     // Double-check the extension in case the picker let something else through.
-    if (!picked.name.toLowerCase().endsWith('.pdf')) {
+    if (picked.extension != 'pdf' && !(_acceptsImages && picked.isPhoto)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Only PDF files can be uploaded.')),
+        SnackBar(
+          content: Text(
+            _acceptsImages
+                ? 'Choose a PDF, PNG, or JPEG file.'
+                : 'Only PDF files can be uploaded.',
+          ),
+        ),
       );
       return;
     }
@@ -1245,7 +1262,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       // Fill in the title from the file name if the user hasn't typed one.
       if (_titleController.text.trim().isEmpty) {
         final name = picked.name;
-        _titleController.text = name.substring(0, name.length - 4);
+        _titleController.text = name.substring(0, name.lastIndexOf('.'));
       }
     });
   }
@@ -1271,12 +1288,12 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 16),
-              // PDF picker. Wrapped in a FormField so "Upload" shows an error
+              // Attachment picker. Wrapped in a FormField so "Upload" shows an error
               // under it when no file was chosen, like the other fields.
               FormField<PickedResourceFile>(
                 validator: (_) => _file == null
-                    ? widget.store is SharedResourceStore && Platform.isAndroid
-                          ? 'Choose a PDF or take a photo'
+                    ? _acceptsImages
+                          ? 'Choose a PDF, PNG, or JPEG to upload'
                           : 'Choose a PDF to upload'
                     : null,
                 builder: (field) => InkWell(
@@ -1284,7 +1301,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                   onTap: _saving
                       ? null
                       : () async {
-                          await _choosePdf();
+                          await _chooseFile();
                           if (!mounted || !field.mounted) return;
                           // Re-run validation so the error clears after picking.
                           field.didChange(_file);
@@ -1306,7 +1323,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                     ),
                     child: Text(
                       _file == null
-                          ? 'Choose PDF'
+                          ? (_acceptsImages
+                                ? 'Choose PDF, PNG, or JPEG'
+                                : 'Choose PDF')
                           : '${_file!.name} (${formatFileSize(_file!.sizeBytes)})',
                       overflow: TextOverflow.ellipsis,
                     ),

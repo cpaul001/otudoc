@@ -17,7 +17,6 @@ class PickedResourceFile {
     required this.path,
     required this.name,
     required this.sizeBytes,
-    this.isPhoto = false,
   });
 
   /// Temporary path the picker gave us (usually inside the app's cache).
@@ -28,7 +27,12 @@ class PickedResourceFile {
 
   /// File size in bytes, used for the size limit and the details sheet.
   final int sizeBytes;
-  final bool isPhoto;
+  String get extension {
+    final suffix = p.extension(name).toLowerCase().replaceFirst('.', '');
+    return suffix == 'jpeg' ? 'jpg' : suffix;
+  }
+
+  bool get isPhoto => extension == 'jpg' || extension == 'png';
 }
 
 /// Largest PDF we accept (25 MB). Keeps the phone's storage from filling up.
@@ -38,12 +42,16 @@ const int kMaxUploadBytes = 25 * 1024 * 1024;
 /// widget tests can pass a fake picker instead of opening the real one.
 typedef PdfPicker = Future<PickedResourceFile?> Function();
 
-/// The real picker: opens Android's file chooser filtered to PDF files.
+/// Opens Android's file chooser for supported resource formats.
 /// Returns null if the user backs out without choosing anything.
-Future<PickedResourceFile?> pickPdfFromDevice() async {
+Future<PickedResourceFile?> pickPdfFromDevice({
+  bool includeImages = false,
+}) async {
   final file = await FilePicker.pickFile(
     type: FileType.custom,
-    allowedExtensions: const ['pdf'],
+    allowedExtensions: includeImages
+        ? const ['pdf', 'png', 'jpg', 'jpeg']
+        : const ['pdf'],
   );
   final path = file?.path;
   if (file == null || path == null) return null;
