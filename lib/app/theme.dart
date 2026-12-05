@@ -1,20 +1,27 @@
 import 'package:flutter/material.dart';
 
 ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
-  const purple = Color(0xFF6345ED);
+  const primary = Color(0xFF042A4B);
+  const secondary = Color(0xFFE75D2A);
   const ink = Color(0xFF19172D);
   const muted = Color(0xFF6D687E);
   const line = Color(0xFFE2DEEB);
   final dark = brightness == Brightness.dark;
   final seeded = ColorScheme.fromSeed(
-    seedColor: purple,
+    seedColor: primary,
     brightness: brightness,
   );
   final scheme = dark
-      ? seeded
+      ? seeded.copyWith(
+          primary: const Color(0xFFB55E3A),
+          onPrimary: const Color(0xFF1A0D07),
+          secondary: secondary,
+        )
       : seeded.copyWith(
-          primary: purple,
+          primary: primary,
           onPrimary: Colors.white,
+          secondary: secondary,
+          onSecondary: Colors.white,
           surface: Colors.white,
           onSurface: ink,
           onSurfaceVariant: muted,
@@ -29,6 +36,14 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
+
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+    ),
+
     textTheme: TextTheme(
       headlineLarge: TextStyle(
         fontSize: 32,
@@ -92,4 +107,5 @@ ThemeData buildAppTheme({Brightness brightness = Brightness.light}) {
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
+  
 }
