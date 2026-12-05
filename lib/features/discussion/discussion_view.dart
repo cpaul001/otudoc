@@ -22,6 +22,24 @@ class _DiscussionViewState extends State<DiscussionView> {
   final _repo = MessageRepository.instance;
   final _controller = TextEditingController();
   final _scroll = ScrollController();
+  late Stream<List<Message>> _messages;
+  int _shownCount = 0;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _messages = _repo.watch(widget.courseCode);
+  }
+
+  @override
+  void didUpdateWidget(DiscussionView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.courseCode != widget.courseCode) {
+      _shownCount = 0;
+      _messages = _repo.watch(widget.courseCode);
+    }
+  }
 
   @override
   void dispose() {
@@ -36,16 +54,42 @@ class _DiscussionViewState extends State<DiscussionView> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _send() {
+  void _retry() {
+    setState(() {
+      _shownCount = 0;
+      _messages = _repo.watch(widget.courseCode);
+    });
+  }
+
+  Future<void> _send() async {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    _repo.send(widget.courseCode, text, widget.userEmail);
-    _controller.clear();
-    // Wait for the new bubble to be laid out, then jump to the bottom.
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await _repo.send(widget.courseCode, text, widget.userEmail);
+      if (!mounted) return;
+      _controller.clear();
+    } catch (_) {
+      if (!mounted) return;
+      _snack('Could not send your message. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// Scrolls to the newest message when the list grows (including first load).
+  void _scrollIfNew(int count) {
+    final previous = _shownCount;
+    _shownCount = count;
+    if (count <= previous) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
+      if (!_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (previous == 0) {
+        _scroll.jumpTo(end);
+      } else {
         _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
+          end,
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,
         );
@@ -105,8 +149,14 @@ class _DiscussionViewState extends State<DiscussionView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    _repo.delete(widget.courseCode, message.id);
-    _snack('Message deleted');
+    try {
+      await _repo.delete(widget.courseCode, message.id);
+      if (!mounted) return;
+      _snack('Message deleted');
+    } catch (_) {
+      if (!mounted) return;
+      _snack('Could not delete the message. Try again.');
+    }
   }
 
   Future<void> _confirmReport(Message message) async {
@@ -131,8 +181,15 @@ class _DiscussionViewState extends State<DiscussionView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    _repo.report(message.id);
-    _snack('Message reported. Thanks for helping keep the chat safe.');
+    try {
+      await _repo.report(message.id);
+      if (!mounted) return;
+      setState(() {});
+      _snack('Message reported. Thanks for helping keep the chat safe.');
+    } catch (_) {
+      if (!mounted) return;
+      _snack('Could not report the message. Try again.');
+    }
   }
 
   @override
@@ -146,10 +203,31 @@ class _DiscussionViewState extends State<DiscussionView> {
           child: Text('Shared course chat', style: theme.textTheme.bodySmall),
         ),
         Expanded(
-          child: ListenableBuilder(
-            listenable: _repo,
-            builder: (context, _) {
-              final messages = _repo.messagesFor(widget.courseCode);
+          child: StreamBuilder<List<Message>>(
+            stream: _messages,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Could not load messages.',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      TextButton(
+                        onPressed: _retry,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final messages = snapshot.data!;
+              _scrollIfNew(messages.length);
               if (messages.isEmpty) {
                 return Center(
                   child: Padding(
@@ -211,7 +289,9 @@ class _DiscussionViewState extends State<DiscussionView> {
                       ),
                     ),
                     onPressed:
-                        _controller.text.trim().isEmpty ? null : _send,
+                        _controller.text.trim().isEmpty || _sending
+                            ? null
+                            : _send,
                     child: const Text('Send'),
                   ),
                 ),
