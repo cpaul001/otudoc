@@ -159,4 +159,9 @@ The OTUDOC Supabase project uses Firebase third-party authentication for otudocs
 
 Deploy the course-pdf Edge Function with the configuration in supabase/config.toml. Each Open checks the caller’s Firebase token and course membership through the Data API before streaming the PDF. The scheduled cleanup uses the public project key and a Storage policy limited to expired deletions. The course policies validate the Firebase issuer, audience, school email, user ID and membership. These checks also apply to valid Firebase tokens without a custom database role.
 
+Choose an existing PDF, PNG, or JPEG in the course upload form. On Android,
+**Take photo** also captures a standalone JPEG. Apply the camera-photo and PNG
+migrations and deploy the updated `course-pdf` Edge Function to enable these
+formats through the same course membership check.
+
 Verify a fresh author account, a second course member and a nonmember before release. Check upload, preview, bookmark, download, leave/rejoin, owner-only deletion, Undo, and permanent cleanup after the scheduled job runs.

@@ -20,6 +20,7 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   final courses = GlobalKey<NavigatorState>();
+  static const coursesIndex = 1;
   int selected = 0;
 
   void select(int index) {
@@ -56,10 +57,11 @@ class _MainNavigationState extends State<MainNavigation> {
     });
   });
 
-  bool get compact => selected == 0 && courseRoute == ResourcesScreen.routeName;
+  bool get compact =>
+      selected == coursesIndex && courseRoute == ResourcesScreen.routeName;
 
   void selectDestination(int index) {
-    if (compact && index == 0) {
+    if (compact && index == coursesIndex) {
       courses.currentState!.popUntil((route) => route.isFirst);
     } else {
       select(index);
@@ -68,7 +70,7 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: selected == 0,
+    canPop: selected == 0 || selected == coursesIndex,
     onPopInvokedWithResult: (popped, _) {
       if (!popped && selected != 0) select(0);
     },
@@ -80,9 +82,10 @@ class _MainNavigationState extends State<MainNavigation> {
             children: [
               const NewsFeedScreen(),
               NavigatorPopHandler<Object?>(
-                enabled: selected == 0,
+                enabled: selected == coursesIndex,
                 onPopWithResult: (_) {
-                  if (selected == 0 && courses.currentState!.canPop()) {
+                  if (selected == coursesIndex &&
+                      courses.currentState!.canPop()) {
                     courses.currentState!.maybePop();
                   }
                 },
@@ -113,7 +116,7 @@ class _MainNavigationState extends State<MainNavigation> {
             ],
           ),
         ),
-        if (selected != 1 ||
+        if (selected != coursesIndex ||
             compact ||
             courseRoute == Navigator.defaultRouteName)
           _SectionBar(

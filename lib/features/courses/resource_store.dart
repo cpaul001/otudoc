@@ -11,9 +11,9 @@ import 'courses_screen.dart';
 // Picked file
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// A PDF the user chose with the file picker, before it is saved by the app.
-class PickedPdf {
-  const PickedPdf({
+/// A PDF or camera photo awaiting upload.
+class PickedResourceFile {
+  const PickedResourceFile({
     required this.path,
     required this.name,
     required this.sizeBytes,
@@ -27,6 +27,12 @@ class PickedPdf {
 
   /// File size in bytes, used for the size limit and the details sheet.
   final int sizeBytes;
+  String get extension {
+    final suffix = p.extension(name).toLowerCase().replaceFirst('.', '');
+    return suffix == 'jpeg' ? 'jpg' : suffix;
+  }
+
+  bool get isPhoto => extension == 'jpg' || extension == 'png';
 }
 
 /// Largest PDF we accept (25 MB). Keeps the phone's storage from filling up.
@@ -34,19 +40,23 @@ const int kMaxUploadBytes = 25 * 1024 * 1024;
 
 /// Signature for "let the user choose a PDF". The screens take one of these so
 /// widget tests can pass a fake picker instead of opening the real one.
-typedef PdfPicker = Future<PickedPdf?> Function();
+typedef PdfPicker = Future<PickedResourceFile?> Function();
 
-/// The real picker: opens Android's file chooser filtered to PDF files.
+/// Opens Android's file chooser for supported resource formats.
 /// Returns null if the user backs out without choosing anything.
-Future<PickedPdf?> pickPdfFromDevice() async {
+Future<PickedResourceFile?> pickPdfFromDevice({
+  bool includeImages = false,
+}) async {
   final file = await FilePicker.pickFile(
     type: FileType.custom,
-    allowedExtensions: const ['pdf'],
+    allowedExtensions: includeImages
+        ? const ['pdf', 'png', 'jpg', 'jpeg']
+        : const ['pdf'],
   );
   final path = file?.path;
   if (file == null || path == null) return null;
 
-  return PickedPdf(
+  return PickedResourceFile(
     path: path,
     name: file.name,
     sizeBytes: await File(path).length(),
@@ -89,7 +99,7 @@ abstract class ResourceStore {
 
   /// Saves the PDF into app storage and records the resource.
   /// [draft] holds the form fields; the returned copy has its id and file path.
-  Future<Resource> add(Resource draft, PickedPdf file);
+  Future<Resource> add(Resource draft, PickedResourceFile file);
 
   /// Resolves an attached PDF to a local file or an authorized remote URL.
   Future<Uri> previewUri(Resource resource) async {
@@ -137,7 +147,7 @@ class MemoryResourceStore extends ResourceStore {
   }
 
   @override
-  Future<Resource> add(Resource draft, PickedPdf file) async {
+  Future<Resource> add(Resource draft, PickedResourceFile file) async {
     final saved = draft.copyWith(
       id: _nextId++,
       filePath: file.path,
@@ -256,7 +266,7 @@ class SqliteResourceStore extends ResourceStore {
   }
 
   @override
-  Future<Resource> add(Resource draft, PickedPdf file) async {
+  Future<Resource> add(Resource draft, PickedResourceFile file) async {
     // 1. Copy the PDF out of the picker's temporary cache into our own folder,
     //    because Android can clear the cache at any time.
     final docs = await getApplicationDocumentsDirectory();

@@ -6,7 +6,7 @@ import 'package:otudoc/features/courses/resource_store.dart';
 
 // Fake file picker: pretends the user chose a small PDF, so tests never
 // open the real Android file chooser (it doesn't exist in widget tests).
-Future<PickedPdf?> fakePickPdf() async => const PickedPdf(
+Future<PickedResourceFile?> fakePickPdf() async => const PickedResourceFile(
       path: '/fake/video_demo_notes.pdf',
       name: 'video_demo_notes.pdf',
       sizeBytes: 2048,
