@@ -21,9 +21,9 @@ class DiscussionView extends StatefulWidget {
 class _DiscussionViewState extends State<DiscussionView> {
   final _repo = MessageRepository.instance;
   final _controller = TextEditingController();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   late Stream<List<Message>> _messages;
-  int _shownCount = 0;
+  final _boundaries = <String?>[null];
   bool _sending = false;
 
   @override
@@ -36,7 +36,7 @@ class _DiscussionViewState extends State<DiscussionView> {
   void didUpdateWidget(DiscussionView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.courseCode != widget.courseCode) {
-      _shownCount = 0;
+      _boundaries.removeRange(1, _boundaries.length);
       _messages = _repo.watch(widget.courseCode);
     }
   }
@@ -56,8 +56,7 @@ class _DiscussionViewState extends State<DiscussionView> {
 
   void _retry() {
     setState(() {
-      _shownCount = 0;
-      _messages = _repo.watch(widget.courseCode);
+      _messages = _repo.watch(widget.courseCode, beforeId: _boundaries.last);
     });
   }
 
@@ -69,32 +68,29 @@ class _DiscussionViewState extends State<DiscussionView> {
       await _repo.send(widget.courseCode, text, widget.userEmail);
       if (!mounted) return;
       _controller.clear();
+      if (_boundaries.length > 1) {
+        _boundaries.removeRange(1, _boundaries.length);
+        _retry();
+      } else if (_scroll.hasClients) {
+        _scroll.jumpTo(0);
+      }
     } catch (_) {
       if (!mounted) return;
-      _snack('Could not send your message. Check your connection and try again.');
+      _snack(
+        'Could not send your message. Check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  /// Scrolls to the newest message when the list grows (including first load).
-  void _scrollIfNew(int count) {
-    final previous = _shownCount;
-    _shownCount = count;
-    if (count <= previous) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      final end = _scroll.position.maxScrollExtent;
-      if (previous == 0) {
-        _scroll.jumpTo(end);
-      } else {
-        _scroll.animateTo(
-          end,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
+  void _changePage({String? olderThan}) {
+    if (olderThan == null) {
+      _boundaries.removeLast();
+    } else {
+      _boundaries.add(olderThan);
+    }
+    _retry();
   }
 
   void _showActions(Message message) {
@@ -204,6 +200,7 @@ class _DiscussionViewState extends State<DiscussionView> {
         ),
         Expanded(
           child: StreamBuilder<List<Message>>(
+            key: ValueKey((widget.courseCode, _boundaries.last)),
             stream: _messages,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
@@ -227,8 +224,11 @@ class _DiscussionViewState extends State<DiscussionView> {
                 return const Center(child: CircularProgressIndicator());
               }
               final messages = snapshot.data!;
-              _scrollIfNew(messages.length);
-              if (messages.isEmpty) {
+              final older = messages.length > MessageRepository.pageSize;
+              final visible = messages
+                  .take(MessageRepository.pageSize)
+                  .toList();
+              if (messages.isEmpty && _boundaries.length == 1) {
                 return Center(
                   child: Padding(
                     padding: const EdgeInsets.all(32),
@@ -241,11 +241,31 @@ class _DiscussionViewState extends State<DiscussionView> {
                 );
               }
               return ListView.builder(
+                key: ValueKey(_boundaries.last),
+                reverse: true,
                 controller: _scroll,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: messages.length,
+                itemCount:
+                    visible.length +
+                    (older ? 1 : 0) +
+                    (_boundaries.length > 1 ? 1 : 0),
                 itemBuilder: (context, i) {
-                  final m = messages[i];
+                  if (_boundaries.length > 1) {
+                    if (i == 0) {
+                      return TextButton(
+                        onPressed: () => _changePage(),
+                        child: const Text('Newer messages'),
+                      );
+                    }
+                    i--;
+                  }
+                  if (i == visible.length) {
+                    return TextButton(
+                      onPressed: () => _changePage(olderThan: visible.last.id),
+                      child: const Text('Load older messages'),
+                    );
+                  }
+                  final m = visible[i];
                   return _MessageBubble(
                     message: m,
                     isMine: m.isFrom(widget.userEmail),
@@ -288,10 +308,9 @@ class _DiscussionViewState extends State<DiscussionView> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed:
-                        _controller.text.trim().isEmpty || _sending
-                            ? null
-                            : _send,
+                    onPressed: _controller.text.trim().isEmpty || _sending
+                        ? null
+                        : _send,
                     child: const Text('Send'),
                   ),
                 ),
@@ -343,13 +362,17 @@ class _MessageBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text.rich(TextSpan(children: [
-                TextSpan(text: name, style: theme.textTheme.labelMedium),
+              Text.rich(
                 TextSpan(
-                  text: '  ${formatTime(message.sentAt)}',
-                  style: theme.textTheme.bodySmall,
+                  children: [
+                    TextSpan(text: name, style: theme.textTheme.labelMedium),
+                    TextSpan(
+                      text: '  ${formatTime(message.sentAt)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-              ])),
+              ),
               const SizedBox(height: 4),
               Text(message.text, style: theme.textTheme.bodyLarge),
               if (reported)
