@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, listEquals;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import 'courses_screen.dart';
@@ -92,15 +92,21 @@ class SharedResourceStore extends ResourceStore {
   }
 
   @override
-  Future<Resource> add(Resource draft, PickedPdf file) async {
-    final pdf = File(file.path);
-    if (await pdf.length() > cloudPdfLimit) {
-      throw const FormatException('PDF exceeds 10 MiB.');
+  Future<Resource> add(Resource draft, PickedResourceFile file) async {
+    final attachment = File(file.path);
+    if (await attachment.length() > cloudPdfLimit) {
+      throw const FormatException('File exceeds 10 MiB.');
     }
-    final bytes = await pdf.readAsBytes();
-    if (bytes.length < 5 ||
-        ascii.decode(bytes.take(5).toList(), allowInvalid: true) != '%PDF-') {
-      throw const FormatException('Choose a valid PDF file.');
+    final bytes = await attachment.readAsBytes();
+    final extension = file.extension;
+    final (mimeType, header) = switch (extension) {
+      'pdf' => ('application/pdf', '%PDF-'.codeUnits),
+      'jpg' => ('image/jpeg', const [255, 216, 255]),
+      'png' => ('image/png', const [137, 80, 78, 71, 13, 10, 26, 10]),
+      _ => throw const FormatException('Choose a PDF, PNG, or JPEG file.'),
+    };
+    if (!listEquals(bytes.take(header.length).toList(), header)) {
+      throw const FormatException('The file contents do not match its format.');
     }
     final details = {
       'title': draft.title,
@@ -120,7 +126,7 @@ class SharedResourceStore extends ResourceStore {
       sha256.convert(bytes).toString(),
     ]);
     final key =
-        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.pdf';
+        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.$extension';
     final table = _db.from('otu_resources');
     Map<String, dynamic> row;
     try {
@@ -141,10 +147,7 @@ class SharedResourceStore extends ResourceStore {
         await _files.uploadBinary(
           key,
           bytes,
-          fileOptions: const FileOptions(
-            contentType: 'application/pdf',
-            cacheControl: '0',
-          ),
+          fileOptions: FileOptions(contentType: mimeType, cacheControl: '0'),
         );
       } on StorageException catch (e) {
         if (e.statusCode != '409' &&

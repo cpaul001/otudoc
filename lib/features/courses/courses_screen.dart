@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
+
 import '../../app/supabase_setup.dart';
 import 'shared_resource_store.dart';
 import 'shared_pdf_screen.dart';
@@ -102,8 +106,17 @@ class Resource {
   /// True when a real PDF is attached (false for sample data).
   bool get hasFile => cloudKey != null || filePath != null;
 
+  bool get isPhoto =>
+      cloudKey?.endsWith('.jpg') == true || cloudKey?.endsWith('.png') == true;
+
+  String get mimeType => cloudKey?.endsWith('.png') == true
+      ? 'image/png'
+      : isPhoto
+      ? 'image/jpeg'
+      : 'application/pdf';
+
   String get summary {
-    final parts = [type.label, 'PDF'];
+    final parts = [type.label, isPhoto ? 'Photo' : 'PDF'];
     if (pageCount != null) {
       parts.add('$pageCount ${pageCount == 1 ? 'page' : 'pages'}');
     }
@@ -592,7 +605,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           courseCode: widget.courseCode,
           userEmail: widget.userEmail,
           store: _store,
-          pickPdf: widget.pickPdf ?? pickPdfFromDevice,
+          pickPdf:
+              widget.pickPdf ??
+              () => pickPdfFromDevice(
+                includeImages: _store is SharedResourceStore,
+              ),
         ),
       ),
     );
@@ -1028,7 +1045,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
   ResourceType _type = ResourceType.notes;
   String _semester = kSemesters.first;
   DateTime? _materialDate;
-  PickedPdf? _file; // the PDF the user chose, null until they pick one
+  PickedResourceFile? _file; // the PDF the user chose, null until they pick one
   bool _saving = false;
   bool _confirmingExit = false;
 
@@ -1104,7 +1121,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       type: _type,
       semester: _semester,
       materialDate: _materialDate!,
-      pageCount: pagesText.isEmpty ? null : int.parse(pagesText),
+      pageCount: _file!.isPhoto || pagesText.isEmpty
+          ? null
+          : int.parse(pagesText),
       description: _descriptionController.text.trim(),
       uploaderEmail: widget.userEmail,
       currentUserId: widget.userEmail,
@@ -1133,10 +1152,76 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     }
   }
 
-  /// Lets the user choose a PDF and checks it before accepting it.
-  Future<void> _choosePdf() async {
+  Future<void> _takePhoto() async {
     FocusScope.of(context).unfocus();
-    PickedPdf? result;
+    try {
+      while (mounted) {
+        final photo = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          imageQuality: 90,
+          maxWidth: 2400,
+          maxHeight: 2400,
+        );
+        if (photo == null || !mounted) return;
+        final size = await photo.length();
+        if (!mounted) return;
+        if (size > widget.store.maxUploadBytes) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('This photo exceeds the upload limit.'),
+            ),
+          );
+          return;
+        }
+        final approved = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Review photo'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: Image.file(File(photo.path), fit: BoxFit.contain),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Retake'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Use photo'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || approved == null) return;
+        if (!approved) continue;
+        setState(() {
+          _file = PickedResourceFile(
+            path: photo.path,
+            name: 'Course photo.jpg',
+            sizeBytes: size,
+          );
+          _pagesController.clear();
+          if (_titleController.text.trim().isEmpty) {
+            _titleController.text = 'Course photo';
+          }
+        });
+        return;
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the camera.')),
+        );
+      }
+    }
+  }
+
+  bool get _acceptsImages => widget.store is SharedResourceStore;
+
+  Future<void> _chooseFile() async {
+    FocusScope.of(context).unfocus();
+    PickedResourceFile? result;
     try {
       result = await widget.pickPdf();
     } catch (e) {
@@ -1151,9 +1236,15 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     final picked = result; // non-null from here on
 
     // Double-check the extension in case the picker let something else through.
-    if (!picked.name.toLowerCase().endsWith('.pdf')) {
+    if (picked.extension != 'pdf' && !(_acceptsImages && picked.isPhoto)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Only PDF files can be uploaded.')),
+        SnackBar(
+          content: Text(
+            _acceptsImages
+                ? 'Choose a PDF, PNG, or JPEG file.'
+                : 'Only PDF files can be uploaded.',
+          ),
+        ),
       );
       return;
     }
@@ -1174,7 +1265,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       // Fill in the title from the file name if the user hasn't typed one.
       if (_titleController.text.trim().isEmpty) {
         final name = picked.name;
-        _titleController.text = name.substring(0, name.length - 4);
+        _titleController.text = name.substring(0, name.lastIndexOf('.'));
       }
     });
   }
@@ -1200,17 +1291,20 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 16),
-              // PDF picker. Wrapped in a FormField so "Upload" shows an error
+              // Attachment picker. Wrapped in a FormField so "Upload" shows an error
               // under it when no file was chosen, like the other fields.
-              FormField<PickedPdf>(
-                validator: (_) =>
-                    _file == null ? 'Choose a PDF to upload' : null,
+              FormField<PickedResourceFile>(
+                validator: (_) => _file == null
+                    ? _acceptsImages
+                          ? 'Choose a PDF, PNG, or JPEG to upload'
+                          : 'Choose a PDF to upload'
+                    : null,
                 builder: (field) => InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: _saving
                       ? null
                       : () async {
-                          await _choosePdf();
+                          await _chooseFile();
                           if (!mounted || !field.mounted) return;
                           // Re-run validation so the error clears after picking.
                           field.didChange(_file);
@@ -1218,7 +1312,11 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                   child: InputDecorator(
                     decoration: InputDecoration(
                       labelText: 'File',
-                      prefixIcon: const Icon(Icons.picture_as_pdf_outlined),
+                      prefixIcon: Icon(
+                        _file?.isPhoto == true
+                            ? Icons.photo_outlined
+                            : Icons.picture_as_pdf_outlined,
+                      ),
                       suffixIcon: _file == null
                           ? const Icon(Icons.attach_file)
                           : const Icon(
@@ -1228,16 +1326,27 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                     ),
                     child: Text(
                       _file == null
-                          ? 'Choose PDF'
+                          ? (_acceptsImages
+                                ? 'Choose PDF, PNG, or JPEG'
+                                : 'Choose PDF')
                           : '${_file!.name} (${formatFileSize(_file!.sizeBytes)})',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
               ),
+              if (widget.store is SharedResourceStore && Platform.isAndroid)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : _takePhoto,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Take photo'),
+                  ),
+                ),
               const SizedBox(height: 8),
               Text(
-                'Choose a PDF you created or have permission to share. Follow your course’s sharing rules.',
+                'Share files you created or have permission to share. Follow your course’s sharing rules.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -1306,22 +1415,23 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              TextFormField(
-                controller: _pagesController,
-                enabled: !_saving,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Number of pages (optional)',
+              if (_file?.isPhoto != true)
+                TextFormField(
+                  controller: _pagesController,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Number of pages (optional)',
+                  ),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) return null;
+                    final pages = int.tryParse(text);
+                    return pages == null || pages <= 0
+                        ? 'Enter a whole number greater than zero'
+                        : null;
+                  },
                 ),
-                validator: (value) {
-                  final text = value?.trim() ?? '';
-                  if (text.isEmpty) return null;
-                  final pages = int.tryParse(text);
-                  return pages == null || pages <= 0
-                      ? 'Enter a whole number greater than zero'
-                      : null;
-                },
-              ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _descriptionController,

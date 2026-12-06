@@ -208,7 +208,9 @@ class _MyUploadsScreenState extends State<MyUploadsScreen> {
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                           Text(
-                            pages == null
+                            r.isPhoto
+                                ? 'Photo'
+                                : pages == null
                                 ? 'PDF'
                                 : 'PDF · $pages ${pages == 1 ? 'page' : 'pages'}',
                             style: Theme.of(context).textTheme.bodySmall,
@@ -257,8 +259,21 @@ class _ThumbnailState extends State<_Thumbnail> {
       child: FutureBuilder<Uint8List>(
         future: bytes,
         builder: (context, snapshot) {
-          const placeholder = Icon(Icons.picture_as_pdf_outlined, size: 20);
+          final placeholder = Icon(
+            widget.resource.isPhoto
+                ? Icons.image_outlined
+                : Icons.picture_as_pdf_outlined,
+            size: 20,
+          );
           if (!snapshot.hasData) return placeholder;
+          if (widget.resource.isPhoto) {
+            return Image.memory(
+              snapshot.requireData,
+              fit: BoxFit.cover,
+              cacheWidth: 156,
+              errorBuilder: (_, _, _) => placeholder,
+            );
+          }
           return PdfDocumentViewBuilder(
             documentRef: PdfDocumentRefData(
               snapshot.requireData,

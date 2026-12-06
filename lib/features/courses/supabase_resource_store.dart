@@ -33,7 +33,7 @@ class SupabaseResourceStore extends ResourceStore {
   }
 
   @override
-  Future<Resource> add(Resource draft, PickedPdf file) async {
+  Future<Resource> add(Resource draft, PickedResourceFile file) async {
     final user = FirebaseAuth.instance.currentUser;
     final email = user?.email;
     if (user == null || email == null) {

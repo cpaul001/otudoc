@@ -70,11 +70,11 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       final uri = await FilePicker.saveFile(
         fileName: widget.resource.fileName ?? 'document.pdf',
         bytes: await pdf,
-        mimeType: 'application/pdf',
+        mimeType: widget.resource.mimeType,
       );
-      if (mounted && uri != null) _message('PDF downloaded');
+      if (mounted && uri != null) _message('File downloaded');
     } catch (_) {
-      if (mounted) _message('Could not download the PDF. Try again.');
+      if (mounted) _message('Could not download the file. Try again.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -92,7 +92,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
               onPressed: () => setState(() {
                 pdf = store.download(widget.resource);
               }),
-              child: const Text('PDF unavailable. Retry'),
+              child: const Text('Resource unavailable. Retry'),
             ),
           ),
         );
@@ -104,6 +104,79 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         );
       }
       final resource = widget.resource;
+      final actions = SafeArea(
+        top: false,
+        child: Wrap(
+          spacing: 12,
+          children: [
+            FutureBuilder<bool>(
+              future: liked,
+              builder: (context, state) => IconButton(
+                tooltip: state.hasError
+                    ? 'Retry like'
+                    : state.data == true
+                    ? 'Unlike'
+                    : 'Like',
+                icon: Icon(
+                  state.data == true ? Icons.favorite : Icons.favorite_border,
+                ),
+                onPressed: busy
+                    ? null
+                    : state.hasError
+                    ? () => setState(() {
+                        liked = store.isLiked(widget.resource);
+                      })
+                    : state.hasData
+                    ? () => _toggleHeart(!state.data!)
+                    : null,
+              ),
+            ),
+            FutureBuilder<bool>(
+              future: saved,
+              builder: (context, s) {
+                if (s.hasError) {
+                  return TextButton(
+                    onPressed: () => setState(() {
+                      saved = store.isSaved(widget.resource);
+                    }),
+                    child: const Text('Retry bookmark'),
+                  );
+                }
+                final bookmarked = s.data == true;
+                return TextButton.icon(
+                  onPressed: busy || !s.hasData
+                      ? null
+                      : () => _save(!bookmarked),
+                  icon: Icon(
+                    bookmarked ? Icons.bookmark : Icons.bookmark_outline,
+                  ),
+                  label: Text(bookmarked ? 'Unsave' : 'Save'),
+                );
+              },
+            ),
+            FilledButton.icon(
+              onPressed: busy ? null : _download,
+              icon: const Icon(Icons.download_outlined),
+              label: Text(resource.isPhoto ? 'Download photo' : 'Download PDF'),
+            ),
+          ],
+        ),
+      );
+      if (resource.isPhoto) {
+        return Scaffold(
+          appBar: AppBar(title: Text(resource.title)),
+          body: Center(
+            child: InteractiveViewer(
+              child: Image.memory(
+                snapshot.data!,
+                errorBuilder: (_, _, _) =>
+                    const Text('Could not display this photo.'),
+              ),
+            ),
+          ),
+          bottomNavigationBar: actions,
+        );
+      }
       return ResourcePdfPreview(
         title: resource.title,
         uri: Uri(path: resource.cloudKey!),
@@ -114,64 +187,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         fileSize: resource.fileSizeBytes == null
             ? null
             : formatFileSize(resource.fileSizeBytes!),
-        actions: SafeArea(
-          top: false,
-          child: Wrap(
-            spacing: 12,
-            children: [
-              FutureBuilder<bool>(
-                future: liked,
-                builder: (context, state) => IconButton(
-                  tooltip: state.hasError
-                      ? 'Retry like'
-                      : state.data == true
-                      ? 'Unlike'
-                      : 'Like',
-                  icon: Icon(
-                    state.data == true ? Icons.favorite : Icons.favorite_border,
-                  ),
-                  onPressed: busy
-                      ? null
-                      : state.hasError
-                      ? () => setState(() {
-                          liked = store.isLiked(widget.resource);
-                        })
-                      : state.hasData
-                      ? () => _toggleHeart(!state.data!)
-                      : null,
-                ),
-              ),
-              FutureBuilder<bool>(
-                future: saved,
-                builder: (context, s) {
-                  if (s.hasError) {
-                    return TextButton(
-                      onPressed: () => setState(() {
-                        saved = store.isSaved(widget.resource);
-                      }),
-                      child: const Text('Retry bookmark'),
-                    );
-                  }
-                  final bookmarked = s.data == true;
-                  return TextButton.icon(
-                    onPressed: busy || !s.hasData
-                        ? null
-                        : () => _save(!bookmarked),
-                    icon: Icon(
-                      bookmarked ? Icons.bookmark : Icons.bookmark_outline,
-                    ),
-                    label: Text(bookmarked ? 'Unsave' : 'Save'),
-                  );
-                },
-              ),
-              FilledButton.icon(
-                onPressed: busy ? null : _download,
-                icon: const Icon(Icons.download_outlined),
-                label: const Text('Download PDF'),
-              ),
-            ],
-          ),
-        ),
+        actions: actions,
       );
     },
   );
