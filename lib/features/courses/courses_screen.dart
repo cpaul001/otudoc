@@ -12,6 +12,7 @@ import '../discussion/discussion_view.dart';
 import '../settings/settings_screen.dart';
 import 'resource_pdf_preview.dart';
 import 'resource_store.dart';
+import '../notification/local_notification_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
@@ -634,6 +635,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       _typeFilter = null;
     });
     _showSnackBar('"${newResource.title}" uploaded');
+    try {
+      await LocalNotificationService.instance.showUploadComplete(
+        courseCode: newResource.courseCode,
+        fileName: newResource.fileName ?? newResource.title,
+      );
+    } catch (_) {
+    }
     if (_loadError != null) await _loadResources();
   }
 
