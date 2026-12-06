@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -24,6 +25,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   late Future<int> hearts = store.heartCount(widget.resource);
   late int? downloads = widget.resource.downloadCount;
   bool busy = false;
+  bool downloading = false;
 
   Future<void> _toggleHeart(bool value) async {
     if (busy) return;
@@ -68,27 +70,40 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   Future<void> _download() async {
-    setState(() => busy = true);
+    if (downloading) return;
+    setState(() => downloading = true);
     try {
-      final uri = await FilePicker.saveFile(
-        fileName: widget.resource.fileName ?? 'document.pdf',
-        bytes: await pdf,
-        mimeType: widget.resource.mimeType,
+      final bytes = await pdf;
+      if (!mounted) return;
+      final resource = widget.resource;
+      final destination = await FilePicker.saveFile(
+        fileName:
+            resource.fileName ?? (resource.isPhoto ? 'photo' : 'document.pdf'),
+        bytes: bytes,
+        mimeType: resource.mimeType,
       );
-      if (uri == null) return;
-      if (mounted) _message('File downloaded');
-      try {
-        final count = await store.recordDownload(widget.resource);
-        if (mounted) setState(() => downloads = count);
-      } catch (_) {
-        if (mounted) {
-          _message('File downloaded. Count update could not be confirmed.');
-        }
-      }
+      if (destination == null) return;
+      if (mounted) _message('File saved.');
+      unawaited(_recordDownload(resource));
     } catch (_) {
       if (mounted) _message('Could not download the file. Try again.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => downloading = false);
+    }
+  }
+
+  Future<void> _recordDownload(Resource resource) async {
+    try {
+      final count = await store
+          .recordDownload(resource)
+          .timeout(const Duration(seconds: 10));
+      if (mounted && (downloads == null || count > downloads!)) {
+        setState(() => downloads = count);
+      }
+    } catch (_) {
+      if (mounted) {
+        _message('File saved. Could not confirm the download count.');
+      }
     }
   }
 
@@ -164,9 +179,15 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: busy || placeholder != null ? null : _download,
+              onPressed: downloading || placeholder != null ? null : _download,
               icon: const Icon(Icons.download_outlined),
-              label: Text(resource.isPhoto ? 'Download photo' : 'Download PDF'),
+              label: Text(
+                downloading
+                    ? 'Saving…'
+                    : resource.isPhoto
+                    ? 'Download photo'
+                    : 'Download PDF',
+              ),
             ),
           ),
           const SizedBox(width: 8),
