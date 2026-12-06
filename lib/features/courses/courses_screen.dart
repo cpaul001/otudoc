@@ -61,6 +61,8 @@ class Resource {
     required this.semester,
     required this.materialDate,
     required this.uploaderEmail,
+    this.uploaderName,
+    this.downloadCount,
     required this.currentUserId,
     this.pageCount,
     this.description = '',
@@ -85,6 +87,11 @@ class Resource {
   final int? pageCount;
   final String description;
   final String uploaderEmail;
+  final String? uploaderName;
+  final int? downloadCount;
+  String get authorLabel => uploaderName?.trim().isNotEmpty == true
+      ? uploaderName!.trim()
+      : uploaderEmail.split('@').first;
   final String currentUserId;
   final DateTime uploadedAt;
 
@@ -141,6 +148,8 @@ class Resource {
       semester: semester,
       materialDate: materialDate,
       uploaderEmail: uploaderEmail,
+      uploaderName: uploaderName,
+      downloadCount: downloadCount,
       currentUserId: currentUserId,
       pageCount: pageCount,
       description: description,
@@ -538,7 +547,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     if (resource.isMine && displayName != null && displayName.isNotEmpty) {
       return displayName;
     }
-    return resource.uploaderEmail.split('@').first;
+    return resource.authorLabel;
   }
 
   /// Opens the resource's PDF, or explains why it can't be opened.

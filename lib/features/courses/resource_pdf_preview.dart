@@ -127,22 +127,15 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                                             '${widget.courseCode} · ${widget.resourceType}',
                                             style: theme.textTheme.bodyMedium,
                                           ),
+                                          if (widget.uploader.isNotEmpty)
+                                            Text(
+                                              'Uploaded by ${widget.uploader}',
+                                              style: theme.textTheme.bodySmall,
+                                            ),
                                         ],
                                       ),
                                     ),
                                   ),
-                                  if (widget.uploader.isNotEmpty)
-                                    Tooltip(
-                                      triggerMode: TooltipTriggerMode.tap,
-                                      message: 'Uploaded by ${widget.uploader}',
-                                      child: const Padding(
-                                        padding: EdgeInsets.all(12),
-                                        child: Icon(
-                                          Icons.info_outline,
-                                          size: 20,
-                                        ),
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),

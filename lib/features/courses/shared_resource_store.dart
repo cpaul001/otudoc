@@ -57,6 +57,10 @@ class SharedResourceStore extends ResourceStore {
       pageCount: d['pages'],
       description: d['description'] ?? '',
       uploaderEmail: row['email'],
+      uploaderName:
+          d['uploaderName'] as String? ??
+          (row['author'] == _user.uid ? _user.displayName : null),
+      downloadCount: row['download_count'] as int?,
       currentUserId: _user.email ?? '',
       ownedByViewer: row['author'] == _user.uid,
       uploadedAt: DateTime.parse(row['created_at']).toLocal(),
@@ -110,6 +114,8 @@ class SharedResourceStore extends ResourceStore {
     }
     final details = {
       'title': draft.title,
+      if (_user.displayName?.trim().isNotEmpty == true)
+        'uploaderName': _user.displayName!.trim(),
       'type': draft.type.name,
       'semester': draft.semester,
       'date': draft.materialDate.toIso8601String(),
@@ -209,6 +215,11 @@ class SharedResourceStore extends ResourceStore {
         (resource: _resource(row), hearts: row['heart_count'] as int? ?? 0),
     ];
   }
+
+  Future<int> recordDownload(Resource resource) async => await _db.rpc(
+    'otu_record_download',
+    params: {'resource_id': resource.id!},
+  ) as int;
 
   Future<int> heartCount(Resource resource) async {
     final row = await _db

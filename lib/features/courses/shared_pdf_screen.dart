@@ -22,6 +22,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   late Future<bool> saved = store.isSaved(widget.resource);
   late Future<bool> liked = store.isLiked(widget.resource);
   late Future<int> hearts = store.heartCount(widget.resource);
+  late int? downloads = widget.resource.downloadCount;
   bool busy = false;
 
   Future<void> _toggleHeart(bool value) async {
@@ -74,7 +75,16 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         bytes: await pdf,
         mimeType: widget.resource.mimeType,
       );
-      if (mounted && uri != null) _message('File downloaded');
+      if (uri == null) return;
+      if (mounted) _message('File downloaded');
+      try {
+        final count = await store.recordDownload(widget.resource);
+        if (mounted) setState(() => downloads = count);
+      } catch (_) {
+        if (mounted) {
+          _message('File downloaded. Count update could not be confirmed.');
+        }
+      }
     } catch (_) {
       if (mounted) _message('Could not download the file. Try again.');
     } finally {
@@ -106,7 +116,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         );
       }
       final resource = widget.resource;
-      final reaction = FutureBuilder<bool>(
+      final heart = FutureBuilder<bool>(
         future: liked,
         builder: (context, state) {
           final active = state.data == true;
@@ -134,6 +144,27 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
             ),
           );
         },
+      );
+      final reaction = Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          heart,
+          Tooltip(
+            message: 'Downloads',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.download_outlined, size: 18),
+                Text(
+                  downloads?.toString() ?? '—',
+                  semanticsLabel: downloads == null
+                      ? 'Download count unavailable'
+                      : '$downloads downloads',
+                ),
+              ],
+            ),
+          ),
+        ],
       );
       final actions = Row(
         children: [
@@ -172,7 +203,18 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       );
       if (resource.isPhoto) {
         return Scaffold(
-          appBar: AppBar(title: Text(resource.title)),
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(resource.title),
+                Text(
+                  'Uploaded by ${resource.authorLabel}',
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ],
+            ),
+          ),
           body: Center(
             child: InteractiveViewer(
               child: Image.memory(
@@ -186,11 +228,9 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  reaction,
-                  Expanded(child: actions),
-                ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [reaction, actions],
               ),
             ),
           ),
@@ -202,7 +242,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         bytes: snapshot.data!,
         courseCode: resource.courseCode,
         resourceType: resource.type.label,
-        uploader: resource.uploaderEmail,
+        uploader: resource.authorLabel,
         fileSize: resource.fileSizeBytes == null
             ? null
             : formatFileSize(resource.fileSizeBytes!),
