@@ -196,7 +196,11 @@ class _DiscussionViewState extends State<DiscussionView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text('Shared course chat. Long-press a message to delete or report it', style: theme.textTheme.bodySmall),
+          child: Text(
+            'Shared course chat. Long-press a message to delete or report it',
+            key: const ValueKey('discussion-header'),
+            style: theme.textTheme.bodySmall,
+          ),
         ),
         Expanded(
           child: StreamBuilder<List<Message>>(

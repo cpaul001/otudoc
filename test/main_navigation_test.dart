@@ -61,7 +61,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap(tab('Courses'));
-      expect(find.text('Shared course chat'), findsOneWidget);
+      expect(find.byKey(const ValueKey('discussion-header')), findsOneWidget);
       await tap(find.text('Resources'));
       await tap(find.text('Upload resource'));
       expect(bar, findsNothing);

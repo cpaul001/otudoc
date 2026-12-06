@@ -34,8 +34,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    void check(String label) {
-      final context = tester.element(find.text(label).first);
+    void check(Finder target) {
+      final context = tester.element(target.first);
       expect(Theme.of(context).brightness, Brightness.dark);
       expect(MediaQuery.textScalerOf(context).scale(20), 26);
       expect(tester.takeException(), isNull);
@@ -49,27 +49,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.value, ReadingSize.larger);
     await tap('Dark mode');
-    check('Settings');
+    check(find.text('Settings'));
     final restored = ReadingPreferences();
     await restored.restore();
     expect(restored.value, ReadingSize.larger);
     expect(restored.dark, isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    check('Courses');
+    check(find.text('Courses'));
     await tap('Open course');
-    check('Course hub');
+    check(find.text('Course hub'));
     await tap('Discussion');
-    check('Shared course chat');
+    check(find.byKey(const ValueKey('discussion-header')));
     await tap('Resources');
     await tap('Upload resource');
-    check('Material date');
+    check(find.text('Material date'));
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       OtuDocApp(preferences: restored, home: const SignupScreen()),
     );
-    check('Full name');
+    check(find.text('Full name'));
     await tap('Log in');
-    check('School email');
+    check(find.text('School email'));
   });
 }
