@@ -96,24 +96,18 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: pdf,
     builder: (context, snapshot) {
+      Widget? placeholder;
       if (snapshot.hasError) {
-        return Scaffold(
-          appBar: AppBar(title: Text(widget.resource.title)),
-          body: Center(
-            child: TextButton(
-              onPressed: () => setState(() {
-                pdf = store.download(widget.resource);
-              }),
-              child: const Text('Resource unavailable. Retry'),
-            ),
+        placeholder = Center(
+          child: TextButton(
+            onPressed: () => setState(() {
+              pdf = store.download(widget.resource);
+            }),
+            child: const Text('Resource unavailable. Retry'),
           ),
         );
-      }
-      if (!snapshot.hasData) {
-        return Scaffold(
-          appBar: AppBar(title: Text(widget.resource.title)),
-          body: const Center(child: CircularProgressIndicator()),
-        );
+      } else if (!snapshot.hasData) {
+        placeholder = const Center(child: CircularProgressIndicator());
       }
       final resource = widget.resource;
       final heart = FutureBuilder<bool>(
@@ -170,7 +164,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: busy ? null : _download,
+              onPressed: busy || placeholder != null ? null : _download,
               icon: const Icon(Icons.download_outlined),
               label: Text(resource.isPhoto ? 'Download photo' : 'Download PDF'),
             ),
@@ -215,15 +209,17 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
               ],
             ),
           ),
-          body: Center(
-            child: InteractiveViewer(
-              child: Image.memory(
-                snapshot.data!,
-                errorBuilder: (_, _, _) =>
-                    const Text('Could not display this photo.'),
+          body:
+              placeholder ??
+              Center(
+                child: InteractiveViewer(
+                  child: Image.memory(
+                    snapshot.data!,
+                    errorBuilder: (_, _, _) =>
+                        const Text('Could not display this photo.'),
+                  ),
+                ),
               ),
-            ),
-          ),
           bottomNavigationBar: SafeArea(
             top: false,
             child: Padding(
@@ -239,7 +235,8 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       return ResourcePdfPreview(
         title: resource.title,
         uri: Uri(path: resource.cloudKey!),
-        bytes: snapshot.data!,
+        bytes: snapshot.data,
+        placeholder: placeholder,
         courseCode: resource.courseCode,
         resourceType: resource.type.label,
         uploader: resource.authorLabel,

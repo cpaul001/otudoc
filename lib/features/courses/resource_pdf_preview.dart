@@ -13,6 +13,7 @@ class ResourcePdfPreview extends StatefulWidget {
     required this.uploader,
     this.fileSize,
     this.bytes,
+    this.placeholder,
     this.actions,
     this.reaction,
   });
@@ -20,6 +21,7 @@ class ResourcePdfPreview extends StatefulWidget {
   final String title;
   final Uri uri;
   final Uint8List? bytes;
+  final Widget? placeholder;
   final Widget? actions;
   final Widget? reaction;
   final String courseCode;
@@ -79,6 +81,7 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
         if (!didPop && _expanded) _toggleExpanded();
       },
       child: Scaffold(
+        appBar: _expanded ? null : AppBar(title: Text(widget.title)),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -103,40 +106,24 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                               maxHeight: box.maxHeight * 0.23,
                             ),
                             child: SingleChildScrollView(
-                              child: Row(
-                                children: [
-                                  const BackButton(),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            widget.title,
-                                            style: theme.textTheme.titleLarge
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                          ),
-                                          Text(
-                                            '${widget.courseCode} · ${widget.resourceType}',
-                                            style: theme.textTheme.bodyMedium,
-                                          ),
-                                          if (widget.uploader.isNotEmpty)
-                                            Text(
-                                              'Uploaded by ${widget.uploader}',
-                                              style: theme.textTheme.bodySmall,
-                                            ),
-                                        ],
-                                      ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${widget.courseCode} · ${widget.resourceType}',
+                                      style: theme.textTheme.bodyMedium,
                                     ),
-                                  ),
-                                ],
+                                    if (widget.uploader.isNotEmpty)
+                                      Text(
+                                        'Uploaded by ${widget.uploader}',
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -148,24 +135,26 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                             ),
                             child: ColoredBox(
                               color: colors.surfaceContainerHighest,
-                              child: widget.bytes != null
-                                  ? PdfViewer.data(
-                                      widget.bytes!,
-                                      sourceName: widget.uri.toString(),
-                                      controller: _controller,
-                                      params: _params,
-                                    )
-                                  : widget.uri.scheme == 'file'
-                                  ? PdfViewer.file(
-                                      widget.uri.toFilePath(),
-                                      controller: _controller,
-                                      params: _params,
-                                    )
-                                  : PdfViewer.uri(
-                                      widget.uri,
-                                      controller: _controller,
-                                      params: _params,
-                                    ),
+                              child:
+                                  widget.placeholder ??
+                                  (widget.bytes != null
+                                      ? PdfViewer.data(
+                                          widget.bytes!,
+                                          sourceName: widget.uri.toString(),
+                                          controller: _controller,
+                                          params: _params,
+                                        )
+                                      : widget.uri.scheme == 'file'
+                                      ? PdfViewer.file(
+                                          widget.uri.toFilePath(),
+                                          controller: _controller,
+                                          params: _params,
+                                        )
+                                      : PdfViewer.uri(
+                                          widget.uri,
+                                          controller: _controller,
+                                          params: _params,
+                                        )),
                             ),
                           ),
                         ),
