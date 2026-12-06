@@ -210,6 +210,15 @@ class SharedResourceStore extends ResourceStore {
     ];
   }
 
+  Future<int> heartCount(Resource resource) async {
+    final row = await _db
+        .from('otu_resources')
+        .select('heart_count')
+        .eq('id', resource.id!)
+        .single();
+    return row['heart_count'] as int;
+  }
+
   Future<bool> isLiked(Resource resource) async =>
       await _db
           .from('otu_hearts')

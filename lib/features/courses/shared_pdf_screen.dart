@@ -21,6 +21,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
   late Future<Uint8List> pdf = store.download(widget.resource);
   late Future<bool> saved = store.isSaved(widget.resource);
   late Future<bool> liked = store.isLiked(widget.resource);
+  late Future<int> hearts = store.heartCount(widget.resource);
   bool busy = false;
 
   Future<void> _toggleHeart(bool value) async {
@@ -31,6 +32,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       if (mounted) {
         setState(() {
           liked = Future.value(value);
+          hearts = store.heartCount(widget.resource);
         });
       }
     } catch (_) {
@@ -104,63 +106,69 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         );
       }
       final resource = widget.resource;
-      final actions = SafeArea(
-        top: false,
-        child: Wrap(
-          spacing: 12,
-          children: [
-            FutureBuilder<bool>(
-              future: liked,
-              builder: (context, state) => IconButton(
-                tooltip: state.hasError
+      final reaction = FutureBuilder<bool>(
+        future: liked,
+        builder: (context, state) {
+          final active = state.data == true;
+          return TextButton.icon(
+            onPressed: busy
+                ? null
+                : state.hasError
+                ? () => setState(() {
+                    liked = store.isLiked(resource);
+                    hearts = store.heartCount(resource);
+                  })
+                : state.hasData
+                ? () => _toggleHeart(!active)
+                : null,
+            icon: Icon(active ? Icons.favorite : Icons.favorite_border),
+            label: FutureBuilder<int>(
+              future: hearts,
+              builder: (_, count) => Text(
+                state.hasError
                     ? 'Retry like'
-                    : state.data == true
-                    ? 'Unlike'
+                    : count.hasData
+                    ? '${count.data}'
                     : 'Like',
-                icon: Icon(
-                  state.data == true ? Icons.favorite : Icons.favorite_border,
-                ),
-                onPressed: busy
-                    ? null
-                    : state.hasError
-                    ? () => setState(() {
-                        liked = store.isLiked(widget.resource);
-                      })
-                    : state.hasData
-                    ? () => _toggleHeart(!state.data!)
-                    : null,
               ),
             ),
-            FutureBuilder<bool>(
-              future: saved,
-              builder: (context, s) {
-                if (s.hasError) {
-                  return TextButton(
-                    onPressed: () => setState(() {
-                      saved = store.isSaved(widget.resource);
-                    }),
-                    child: const Text('Retry bookmark'),
-                  );
-                }
-                final bookmarked = s.data == true;
-                return TextButton.icon(
-                  onPressed: busy || !s.hasData
-                      ? null
-                      : () => _save(!bookmarked),
-                  icon: Icon(
-                    bookmarked ? Icons.bookmark : Icons.bookmark_outline,
-                  ),
-                  label: Text(bookmarked ? 'Unsave' : 'Save'),
-                );
-              },
-            ),
-            FilledButton.icon(
+          );
+        },
+      );
+      final actions = Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
               onPressed: busy ? null : _download,
               icon: const Icon(Icons.download_outlined),
               label: Text(resource.isPhoto ? 'Download photo' : 'Download PDF'),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          FutureBuilder<bool>(
+            future: saved,
+            builder: (_, state) {
+              final active = state.data == true;
+              return IconButton.outlined(
+                tooltip: state.hasError
+                    ? 'Retry bookmark'
+                    : active
+                    ? 'Unsave'
+                    : 'Save',
+                onPressed: busy
+                    ? null
+                    : state.hasError
+                    ? () => setState(() {
+                        saved = store.isSaved(resource);
+                      })
+                    : state.hasData
+                    ? () => _save(!active)
+                    : null,
+                icon: Icon(active ? Icons.bookmark : Icons.bookmark_outline),
+              );
+            },
+          ),
+        ],
       );
       if (resource.isPhoto) {
         return Scaffold(
@@ -174,7 +182,18 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
               ),
             ),
           ),
-          bottomNavigationBar: actions,
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  reaction,
+                  Expanded(child: actions),
+                ],
+              ),
+            ),
+          ),
         );
       }
       return ResourcePdfPreview(
@@ -188,6 +207,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
             ? null
             : formatFileSize(resource.fileSizeBytes!),
         actions: actions,
+        reaction: reaction,
       );
     },
   );

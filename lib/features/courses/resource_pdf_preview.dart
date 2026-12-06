@@ -14,12 +14,14 @@ class ResourcePdfPreview extends StatefulWidget {
     this.fileSize,
     this.bytes,
     this.actions,
+    this.reaction,
   });
 
   final String title;
   final Uri uri;
   final Uint8List? bytes;
   final Widget? actions;
+  final Widget? reaction;
   final String courseCode;
   final String resourceType;
   final String uploader;
@@ -65,9 +67,11 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final muted = colors.onSurfaceVariant;
-    final detailsStyle = theme.textTheme.bodyMedium?.copyWith(color: muted);
-    final headerColor = colors.primary;
+    final metadata = [
+      'PDF',
+      if (widget.fileSize != null) widget.fileSize!,
+      if (_pageCount > 0) '$_pageCount ${_pageCount == 1 ? 'page' : 'pages'}',
+    ].join(' · ');
 
     return PopScope(
       canPop: !_expanded,
@@ -75,65 +79,82 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
         if (!didPop && _expanded) _toggleExpanded();
       },
       child: Scaffold(
-        backgroundColor: colors.surface,
-        appBar: _expanded
-            ? null
-            : AppBar(
-                title: const Text('Document preview'),
-                backgroundColor: headerColor,
-                foregroundColor: Colors.white,
-              ),
-        bottomNavigationBar: _expanded ? null : widget.actions,
         body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => Padding(
-              padding: EdgeInsets.all(_expanded ? 0 : 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!_expanded)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: constraints.maxHeight * 0.28,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.title,
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: _expanded ? double.infinity : 840,
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final inset = _expanded
+                      ? 0.0
+                      : box.maxWidth >= 600
+                      ? 24.0
+                      : 12.0;
+                  return Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!_expanded)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: box.maxHeight * 0.23,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Row(
+                                children: [
+                                  const BackButton(),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            widget.title,
+                                            style: theme.textTheme.titleLarge
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                          Text(
+                                            '${widget.courseCode} · ${widget.resourceType}',
+                                            style: theme.textTheme.bodyMedium,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (widget.uploader.isNotEmpty)
+                                    Tooltip(
+                                      triggerMode: TooltipTriggerMode.tap,
+                                      message: 'Uploaded by ${widget.uploader}',
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: Icon(
+                                          Icons.info_outline,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${widget.courseCode} | ${widget.resourceType}',
-                              style: detailsStyle,
+                          ),
+                        Expanded(
+                          key: const ValueKey('pdf-viewer'),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              _expanded ? 0 : 12,
                             ),
-                            if (widget.uploader.isNotEmpty)
-                              Text(
-                                'By ${widget.uploader}',
-                                style: detailsStyle,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  Expanded(
-                    key: const ValueKey('pdf-viewer'),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest,
-                        border: Border.all(color: colors.outlineVariant),
-                        borderRadius: BorderRadius.circular(_expanded ? 0 : 12),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(_expanded ? 0 : 12),
-                        child: Column(
-                          children: [
-                            Expanded(
+                            child: ColoredBox(
+                              color: colors.surfaceContainerHighest,
                               child: widget.bytes != null
                                   ? PdfViewer.data(
                                       widget.bytes!,
@@ -153,25 +174,33 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                                       params: _params,
                                     ),
                             ),
-                            const Divider(height: 1),
-                            ColoredBox(
-                              color: colors.surface,
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            const SizedBox(width: 48),
+                            Expanded(
                               child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   IconButton(
                                     tooltip: 'Previous page',
-                                    onPressed: _pageCount > 0 && _page > 1
+                                    onPressed: _page > 1
                                         ? () => _goToPage(_page - 1)
                                         : null,
                                     icon: const Icon(Icons.chevron_left),
                                   ),
-                                  Expanded(
-                                    child: Text(
-                                      _pageCount == 0
-                                          ? 'PDF preview'
-                                          : 'Page $_page of $_pageCount',
-                                      textAlign: TextAlign.center,
-                                      style: detailsStyle,
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        _pageCount == 0
+                                            ? '—'
+                                            : '$_page / $_pageCount',
+                                        semanticsLabel: _pageCount == 0
+                                            ? 'Loading pages'
+                                            : 'Page $_page of $_pageCount',
+                                      ),
                                     ),
                                   ),
                                   IconButton(
@@ -181,36 +210,59 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
                                         : null,
                                     icon: const Icon(Icons.chevron_right),
                                   ),
-                                  IconButton(
-                                    tooltip: _expanded
-                                        ? 'Exit full screen'
-                                        : 'Full screen',
-                                    onPressed: _toggleExpanded,
-                                    icon: Icon(
-                                      _expanded
-                                          ? Icons.fullscreen_exit
-                                          : Icons.fullscreen,
-                                    ),
-                                  ),
                                 ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: _expanded
+                                  ? 'Exit full screen'
+                                  : 'Full screen',
+                              onPressed: _toggleExpanded,
+                              icon: Icon(
+                                _expanded
+                                    ? Icons.fullscreen_exit
+                                    : Icons.fullscreen,
                               ),
                             ),
                           ],
                         ),
-                      ),
+                        if (!_expanded)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: box.maxHeight * 0.32,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Divider(height: 1),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                          ),
+                                          child: Text(
+                                            metadata,
+                                            style: theme.textTheme.bodyMedium,
+                                          ),
+                                        ),
+                                      ),
+                                      if (widget.reaction != null)
+                                        widget.reaction!,
+                                    ],
+                                  ),
+                                  if (widget.actions != null) widget.actions!,
+                                  const SizedBox(height: 6),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  if (!_expanded)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(
-                        widget.fileSize == null
-                            ? 'PDF'
-                            : 'PDF | ${widget.fileSize}',
-                        style: detailsStyle,
-                      ),
-                    ),
-                ],
+                  );
+                },
               ),
             ),
           ),
