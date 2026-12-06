@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
-import 'courses_screen.dart';
+import 'course_models.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Picked file
@@ -63,12 +63,6 @@ Future<PickedResourceFile?> pickPdfFromDevice({
   );
 }
 
-/// Turns a byte count into something readable, e.g. 1536000 -> "1.5 MB".
-String formatFileSize(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Store interface

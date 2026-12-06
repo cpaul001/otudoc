@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'resource_pdf_preview.dart';
 
-import 'courses_screen.dart';
+import 'course_models.dart';
 import 'shared_resource_store.dart';
-import 'resource_store.dart';
 
 class SharedPdfScreen extends StatefulWidget {
   const SharedPdfScreen({super.key, required this.resource});

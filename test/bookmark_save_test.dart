@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:otudoc/features/courses/courses_screen.dart';
+import 'package:otudoc/features/courses/course_models.dart';
 import 'package:otudoc/features/courses/shared_resource_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

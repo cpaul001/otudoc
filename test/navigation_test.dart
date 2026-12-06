@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otudoc/app/theme.dart';
 import 'package:otudoc/features/courses/courses_screen.dart';
+import 'package:otudoc/features/courses/resources_screen.dart';
+import 'package:otudoc/features/courses/upload_resource_screen.dart';
 import 'package:otudoc/features/courses/resource_store.dart';
 
 // Fake file picker: pretends the user chose a small PDF, so tests never

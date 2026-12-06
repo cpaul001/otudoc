@@ -7,7 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show debugPrint, listEquals;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
-import 'courses_screen.dart';
+import 'course_models.dart';
 import 'resource_store.dart';
 
 const cloudPdfLimit = 10 * 1024 * 1024;

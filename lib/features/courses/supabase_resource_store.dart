@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
-import 'courses_screen.dart';
+import 'course_models.dart';
 import 'resource_store.dart';
 
 class SupabaseResourceStore extends ResourceStore {

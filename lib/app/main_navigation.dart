@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:otudoc/features/news_feed/news_feed_screen.dart';
 
 import '../features/courses/courses_screen.dart';
+import '../features/courses/resources_screen.dart';
 import '../features/courses/shared_pdf_screen.dart';
 import '../features/account/account_screen.dart';
 
