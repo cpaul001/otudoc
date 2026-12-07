@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../features/auth/auth_service.dart';
 import '../features/auth/signup_screen.dart';
+import '../features/notification/local_notification_service.dart';
 import 'main_navigation.dart';
 import 'theme.dart';
 import '../features/settings/settings_screen.dart';
@@ -62,15 +63,41 @@ class _AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        // route signed-in users straight to the Courses Hub & Resources
-        return snapshot.hasData
-            ? MainNavigation(
-                userEmail: snapshot.data?.email ?? '',
-                key: ValueKey(snapshot.data!.uid),
-                userDisplayName: snapshot.data?.displayName,
-              )
-            : const SignupScreen();
+        final user = snapshot.data;
+        return _NotificationPermissionPrompt(
+          child: user == null
+              ? const SignupScreen()
+              : MainNavigation(
+                  key: ValueKey(user.uid),
+                  userEmail: user.email ?? '',
+                  userDisplayName: user.displayName,
+                ),
+        );
       },
     );
   }
+}
+
+class _NotificationPermissionPrompt extends StatefulWidget {
+  const _NotificationPermissionPrompt({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_NotificationPermissionPrompt> createState() =>
+      _NotificationPermissionPromptState();
+}
+
+class _NotificationPermissionPromptState
+    extends State<_NotificationPermissionPrompt> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) LocalNotificationService.instance.requestPermissionOnce();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
