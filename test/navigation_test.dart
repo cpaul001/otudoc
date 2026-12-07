@@ -3,14 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otudoc/app/theme.dart';
 import 'package:otudoc/features/courses/courses_screen.dart';
 import 'package:otudoc/features/courses/resource_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 // Fake file picker: pretends the user chose a small PDF, so tests never
 // open the real Android file chooser (it doesn't exist in widget tests).
 Future<PickedResourceFile?> fakePickPdf() async => const PickedResourceFile(
-      path: '/fake/video_demo_notes.pdf',
-      name: 'video_demo_notes.pdf',
-      sizeBytes: 2048,
-    );
+  path: '/fake/video_demo_notes.pdf',
+  name: 'video_demo_notes.pdf',
+  sizeBytes: 2048,
+);
 
 Future<void> openHub(WidgetTester tester) async {
   tester.view.physicalSize = const Size(430, 1000);
@@ -101,6 +104,10 @@ void main() {
   testWidgets('Invalid pages do not crash; valid upload returns to the hub', (
     tester,
   ) async {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
     await openHub(tester);
     await openUpload(tester);
     await tester.enterText(
@@ -134,6 +141,28 @@ void main() {
     await tester.ensureVisible(find.text('Upload'));
     await tester.tap(find.text('Upload'));
     await tester.pumpAndSettle();
+    expect(find.text('Confirm upload'), findsOneWidget);
+    final skip = find.text('Don’t show again');
+    await tester.tap(skip);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UploadResourceScreen), findsOneWidget);
+    await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm upload'), findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    await tester.tap(skip);
+    await tester.tap(find.text('Confirm and upload'));
+    await tester.pumpAndSettle();
+    expect(
+      await SharedPreferencesAsync().getBool(
+        'skip_upload_disclosure.demo@ontariotechu.net',
+      ),
+      isTrue,
+    );
     expect(find.byType(UploadResourceScreen), findsNothing);
     expect(find.text('Video demo notes'), findsOneWidget);
     expect(find.text('Discard upload?'), findsNothing);

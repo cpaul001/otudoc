@@ -16,6 +16,7 @@ class ResourcePdfPreview extends StatefulWidget {
     this.placeholder,
     this.actions,
     this.reaction,
+    this.onDelete,
   });
 
   final String title;
@@ -24,6 +25,7 @@ class ResourcePdfPreview extends StatefulWidget {
   final Widget? placeholder;
   final Widget? actions;
   final Widget? reaction;
+  final Future<bool> Function()? onDelete;
   final String courseCode;
   final String resourceType;
   final String uploader;
@@ -81,7 +83,15 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
         if (!didPop && _expanded) _toggleExpanded();
       },
       child: Scaffold(
-        appBar: _expanded ? null : AppBar(title: Text(widget.title)),
+        appBar: _expanded
+            ? null
+            : AppBar(
+                title: Text(widget.title),
+                actions: [
+                  if (widget.onDelete case final delete?)
+                    PreviewDeleteButton(onDelete: delete),
+                ],
+              ),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -252,4 +262,37 @@ class _ResourcePdfPreviewState extends State<ResourcePdfPreview> {
       ),
     );
   }
+}
+
+class PreviewDeleteButton extends StatefulWidget {
+  const PreviewDeleteButton({super.key, required this.onDelete});
+
+  final Future<bool> Function() onDelete;
+
+  @override
+  State<PreviewDeleteButton> createState() => _PreviewDeleteButtonState();
+}
+
+class _PreviewDeleteButtonState extends State<PreviewDeleteButton> {
+  bool _deleting = false;
+
+  Future<void> _delete() async {
+    if (_deleting) return;
+    setState(() => _deleting = true);
+    try {
+      final deleted = await widget.onDelete();
+      if (mounted && deleted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Delete resource',
+    icon: const Icon(Icons.delete_outline),
+    onPressed: _deleting ? null : _delete,
+  );
 }

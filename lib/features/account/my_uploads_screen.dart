@@ -26,13 +26,16 @@ class _MyUploadsScreenState extends State<MyUploadsScreen> {
   Future<void> open(Resource resource) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SharedPdfScreen(resource: resource),
+        builder: (_) => SharedPdfScreen(
+          resource: resource,
+          onDelete: () => remove(resource),
+        ),
       ),
     );
     if (mounted) refresh();
   }
 
-  Future<void> remove(Resource resource) async {
+  Future<bool> remove(Resource resource) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -50,10 +53,10 @@ class _MyUploadsScreenState extends State<MyUploadsScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted) return false;
     try {
       await store.remove(resource);
-      if (!mounted) return;
+      if (!mounted) return true;
       refresh();
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
@@ -77,7 +80,9 @@ class _MyUploadsScreenState extends State<MyUploadsScreen> {
         );
     } catch (_) {
       if (mounted) _error('Could not delete this upload. Try again.');
+      return false;
     }
+    return true;
   }
 
   void _error(String message) =>

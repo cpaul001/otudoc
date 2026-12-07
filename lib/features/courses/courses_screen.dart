@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/supabase_setup.dart';
 import 'shared_resource_store.dart';
@@ -556,7 +557,10 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     if (resource.cloudKey != null) {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => SharedPdfScreen(resource: resource),
+          builder: (_) => SharedPdfScreen(
+            resource: resource,
+            onDelete: resource.isMine ? () => _confirmDelete(resource) : null,
+          ),
         ),
       );
       return;
@@ -577,6 +581,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ResourcePdfPreview(
+          onDelete: resource.isMine ? () => _confirmDelete(resource) : null,
           title: resource.title,
           uri: uri,
           courseCode: resource.courseCode,
@@ -640,12 +645,11 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         courseCode: newResource.courseCode,
         fileName: newResource.fileName ?? newResource.title,
       );
-    } catch (_) {
-    }
+    } catch (_) {}
     if (_loadError != null) await _loadResources();
   }
 
-  Future<void> _confirmDelete(Resource resource) async {
+  Future<bool> _confirmDelete(Resource resource) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -667,7 +671,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted) return false;
 
     // Remove from the screen right away, then from the store.
     setState(() => _resources.remove(resource));
@@ -675,12 +679,12 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       await _store.remove(resource);
     } catch (_) {
       // Store failed: put it back so the screen matches what's saved.
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _resources.add(resource));
       _showSnackBar('Could not delete "${resource.title}". Try again.');
-      return;
+      return false;
     }
-    if (!mounted) return;
+    if (!mounted) return true;
 
     final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     final snackBar = messenger.showSnackBar(
@@ -717,6 +721,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         if (mounted) _showSnackBar('Resource hidden. File cleanup failed.');
       }
     });
+    return true;
   }
 
   void _showDetails(Resource resource) {
@@ -1054,6 +1059,8 @@ class UploadResourceScreen extends StatefulWidget {
 }
 
 class _UploadResourceScreenState extends State<UploadResourceScreen> {
+  // Keep retries of this form distinct from a later, intentional re-upload.
+  final _draftStartedAt = DateTime.now();
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _pagesController = TextEditingController();
@@ -1065,6 +1072,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
   PickedResourceFile? _file; // the PDF the user chose, null until they pick one
   bool _saving = false;
   bool _confirmingExit = false;
+  bool _confirmingUpload = false;
 
   @override
   void dispose() {
@@ -1084,7 +1092,7 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       _semester != kSemesters.first;
 
   Future<void> _confirmExit() async {
-    if (_saving || _confirmingExit) return;
+    if (_saving || _confirmingExit || _confirmingUpload) return;
     _confirmingExit = true;
     final discard = await showDialog<bool>(
       context: context,
@@ -1118,8 +1126,71 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
     if (picked != null && mounted) setState(() => _materialDate = picked);
   }
 
+  Future<bool> _confirmSharing() async {
+    final key =
+        'skip_upload_disclosure.${widget.userEmail.trim().toLowerCase()}';
+    try {
+      if (await SharedPreferencesAsync().getBool(key) == true) return true;
+    } catch (error) {
+      debugPrint('Could not read upload disclosure preference: $error');
+    }
+    if (!mounted) return false;
+
+    var skipNextTime = false;
+    final skip = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Confirm upload'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _acceptsImages
+                    ? 'Students who join ${widget.courseCode} can view and download this file. Any copies they download will stay with them if you delete the upload.'
+                    : 'This upload will be stored on this device.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Only upload files you have permission to share. Check for personal or confidential information before uploading.',
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Don’t show again'),
+                value: skipNextTime,
+                onChanged: (value) => update(() {
+                  skipNextTime = value ?? false;
+                }),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, skipNextTime),
+              child: const Text('Confirm and upload'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (skip == true) {
+      try {
+        await SharedPreferencesAsync().setBool(key, true);
+      } catch (error) {
+        debugPrint('Could not save upload disclosure preference: $error');
+      }
+    }
+    return skip != null;
+  }
+
   Future<void> _submit() async {
-    if (_saving) return;
+    if (_saving || _confirmingUpload) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1128,11 +1199,16 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       return;
     }
 
+    _confirmingUpload = true;
+    final confirmed = await _confirmSharing();
+    _confirmingUpload = false;
+    if (!confirmed || !mounted) return;
     setState(() => _saving = true);
 
     // Build the draft from the form fields (no id or saved path yet).
     final pagesText = _pagesController.text.trim();
     final draft = Resource(
+      uploadedAt: _draftStartedAt,
       courseCode: widget.courseCode,
       title: _titleController.text.trim(),
       type: _type,
@@ -1155,17 +1231,8 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
       // Keep the form filled in so the user can try again.
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e is FormatException
-                ? e.message
-                : cloudStorageEnabled
-                ? 'Could not confirm the upload. Check your connection and retry.'
-                : 'Upload failed. Please try again.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(uploadFailureMessage(e))));
     }
   }
 
@@ -1444,6 +1511,9 @@ class _UploadResourceScreenState extends State<UploadResourceScreen> {
                     final text = value?.trim() ?? '';
                     if (text.isEmpty) return null;
                     final pages = int.tryParse(text);
+                    if (pages != null && pages > 999999999) {
+                      return 'Enter a page count with at most 9 digits';
+                    }
                     return pages == null || pages <= 0
                         ? 'Enter a whole number greater than zero'
                         : null;

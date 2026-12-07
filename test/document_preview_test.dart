@@ -6,6 +6,46 @@ import 'package:otudoc/features/courses/resource_pdf_preview.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 void main() {
+  testWidgets('Delete closes the preview only after a successful removal', (
+    tester,
+  ) async {
+    var deleted = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            child: const Text('Open preview'),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => ResourcePdfPreview(
+                  title: 'Study notes',
+                  uri: Uri(path: 'notes.pdf'),
+                  courseCode: 'CSCI 3101U',
+                  resourceType: 'Notes',
+                  uploader: 'Test student',
+                  placeholder: const SizedBox(),
+                  onDelete: () async => deleted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open preview'));
+    await tester.pumpAndSettle();
+    final delete = find.byTooltip('Delete resource');
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(delete, findsOneWidget);
+
+    deleted = true;
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Open preview'), findsOneWidget);
+    expect(delete, findsNothing);
+  });
+
   for (final size in [
     const Size(320, 568),
     const Size(740, 320),
@@ -36,6 +76,7 @@ void main() {
         ),
       );
       final viewer = find.byType(PdfViewer);
+      expect(find.byTooltip('Delete resource'), findsNothing);
       final before = tester.getSize(viewer);
       expect(before.height, greaterThan(60));
       expect(before.width, lessThanOrEqualTo(840));

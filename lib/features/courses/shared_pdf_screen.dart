@@ -11,8 +11,9 @@ import 'shared_resource_store.dart';
 import 'resource_store.dart';
 
 class SharedPdfScreen extends StatefulWidget {
-  const SharedPdfScreen({super.key, required this.resource});
+  const SharedPdfScreen({super.key, required this.resource, this.onDelete});
   final Resource resource;
+  final Future<bool> Function()? onDelete;
   @override
   State<SharedPdfScreen> createState() => _SharedPdfScreenState();
 }
@@ -219,6 +220,10 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
       if (resource.isPhoto) {
         return Scaffold(
           appBar: AppBar(
+            actions: [
+              if (resource.isMine && widget.onDelete != null)
+                PreviewDeleteButton(onDelete: widget.onDelete!),
+            ],
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -254,6 +259,7 @@ class _SharedPdfScreenState extends State<SharedPdfScreen> {
         );
       }
       return ResourcePdfPreview(
+        onDelete: resource.isMine ? widget.onDelete : null,
         title: resource.title,
         uri: Uri(path: resource.cloudKey!),
         bytes: snapshot.data,

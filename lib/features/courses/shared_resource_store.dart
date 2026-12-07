@@ -12,6 +12,56 @@ import 'resource_store.dart';
 
 const cloudPdfLimit = 10 * 1024 * 1024;
 
+String uploadObjectKey({
+  required String author,
+  required Resource draft,
+  required Map<String, dynamic> details,
+  required Uint8List bytes,
+  required String extension,
+}) {
+  final signature = jsonEncode([
+    author,
+    draft.uploadedAt.microsecondsSinceEpoch,
+    draft.courseCode,
+    details,
+    sha256.convert(bytes).toString(),
+  ]);
+  final hash = sha256.convert(utf8.encode(signature)).toString();
+  return 'shared/${hash.substring(0, 32)}.$extension';
+}
+
+String uploadFailureMessage(Object error) {
+  if (error is ResourceUploadException) return error.message;
+  if (error is FormatException) return error.message;
+  if (error is FileSystemException) {
+    return 'Could not read the selected file. Choose it again and retry.';
+  }
+  if (error is SocketException) {
+    return 'Could not reach the upload service. Check your connection and retry.';
+  }
+  if (error is FirebaseAuthException ||
+      error is PostgrestException && error.code == 'PGRST301') {
+    return 'Could not verify your account. Sign in again and retry.';
+  }
+  if (error is PostgrestException && error.code == '42501' ||
+      error is StorageException && error.statusCode == '403') {
+    return 'Upload access denied. Check that you are signed in and have joined this course.';
+  }
+  if (error is PostgrestException && error.code == '23514') {
+    return 'The service rejected the file details. Check the filename, title and page count.';
+  }
+  if (error is StorageException && error.statusCode == '413') {
+    return 'The file exceeds the upload limit. Choose a smaller file.';
+  }
+  final code = switch (error) {
+    PostgrestException e => e.code,
+    StorageException e => e.statusCode,
+    _ => null,
+  };
+  return 'Upload could not be confirmed. Retry this form.'
+      '${code == null ? '' : ' (Code $code)'}';
+}
+
 class SharedResourceStore extends ResourceStore {
   @override
   int get maxUploadBytes => cloudPdfLimit;
@@ -97,6 +147,15 @@ class SharedResourceStore extends ResourceStore {
 
   @override
   Future<Resource> add(Resource draft, PickedResourceFile file) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw const ResourceUploadException('Sign in again to upload a file.');
+    }
+    if (file.name.trim().isEmpty || file.name.runes.length > 255) {
+      throw const FormatException(
+        'Choose a filename between 1 and 255 characters.',
+      );
+    }
     final attachment = File(file.path);
     if (await attachment.length() > cloudPdfLimit) {
       throw const FormatException('File exceeds 10 MiB.');
@@ -114,8 +173,8 @@ class SharedResourceStore extends ResourceStore {
     }
     final details = {
       'title': draft.title,
-      if (_user.displayName?.trim().isNotEmpty == true)
-        'uploaderName': _user.displayName!.trim(),
+      if (user.displayName?.trim().isNotEmpty == true)
+        'uploaderName': user.displayName!.trim(),
       'type': draft.type.name,
       'semester': draft.semester,
       'date': draft.materialDate.toIso8601String(),
@@ -125,14 +184,13 @@ class SharedResourceStore extends ResourceStore {
       'size': bytes.length,
     };
     // Retrying the same form and file resumes the same upload after a lost response.
-    final signature = jsonEncode([
-      _user.uid,
-      draft.courseCode,
-      details,
-      sha256.convert(bytes).toString(),
-    ]);
-    final key =
-        'shared/${sha256.convert(utf8.encode(signature)).toString().substring(0, 32)}.$extension';
+    final key = uploadObjectKey(
+      author: user.uid,
+      draft: draft,
+      details: details,
+      bytes: bytes,
+      extension: extension,
+    );
     final table = _db.from('otu_resources');
     Map<String, dynamic> row;
     try {

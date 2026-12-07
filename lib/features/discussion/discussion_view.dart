@@ -108,7 +108,7 @@ class _DiscussionViewState extends State<DiscussionView> {
                 title: const Text('Delete message'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _confirmDelete(message);
+                  _deleteMessage(message);
                 },
               )
             else
@@ -126,25 +126,7 @@ class _DiscussionViewState extends State<DiscussionView> {
     );
   }
 
-  Future<void> _confirmDelete(Message message) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete message?'),
-        content: const Text('This removes your message from the course chat.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+  Future<void> _deleteMessage(Message message) async {
     try {
       await _repo.delete(widget.courseCode, message.id);
       if (!mounted) return;

@@ -1,7 +1,32 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:otudoc/features/discussion/discussion_view.dart';
 import 'package:otudoc/features/discussion/message_repository.dart';
 
 void main() {
+  testWidgets('Deleting your chat message needs no second confirmation', (
+    tester,
+  ) async {
+    const course = 'Message deletion';
+    const email = 'student@ontariotechu.net';
+    await MessageRepository.instance.send(course, 'Delete this message', email);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DiscussionView(courseCode: course, userEmail: email),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Delete this message'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete message'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Delete this message'), findsNothing);
+    expect(find.text('Message deleted'), findsOneWidget);
+  });
+
   test('pages stay in their course and a deleted cursor still opens older messages', () async {
     final repository = MessageRepository.instance;
     for (var i = 0; i < 101; i++) {
